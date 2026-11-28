@@ -39,6 +39,14 @@ func setupSetDataServiceTest(t *testing.T, lister SetLister) (*SetDataService, *
 		t.Fatalf("failed to setup test db: %v", err)
 	}
 
+	// Each connection to ":memory:" gets its own empty database, so pin the pool
+	// to a single connection to keep every query on the migrated schema.
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("failed to get database instance: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+
 	if err := db.AutoMigrate(&models.Job{}, &models.Setting{}, &models.Set{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
