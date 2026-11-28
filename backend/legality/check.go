@@ -8,10 +8,9 @@
 // cards named …" exemptions), and for commander formats the command zone,
 // partner pairs and color identity.
 //
-// Tokens, emblems and other helper cards (counter, art and theme cards) are
-// ignored: they are reminders, not cards in the deck. Planechase planes,
-// Archenemy schemes and Vanguard cards belong to separate decks and are
-// reported as not legal.
+// Deck extras (tokens, emblems, helper cards, Dungeons, art cards, Jumpstart
+// front cards, planes, schemes and vanguards; see models.IsDeckExtra) are
+// ignored: they travel with a deck rather than being cards in it.
 //
 // Sources: Comprehensive Rules 100.2a, 100.4a, 100.5, 702.124 and 903
 // (effective 2026-11-06); magic.wizards.com/en/formats; oathbreakermtg.org/rules.
@@ -40,6 +39,15 @@ import (
 // maxNames caps the card names listed in one reason.
 const maxNames = 10
 
+// displayName returns the card's printed (localized) name when available,
+// falling back to its canonical English name.
+func displayName(c scryfall.Card) string {
+	if c.PrintedName != nil && *c.PrintedName != "" {
+		return *c.PrintedName
+	}
+	return c.Name
+}
+
 // Result is a deck's verdict for one format.
 type Result struct {
 	Format  string
@@ -50,8 +58,8 @@ type Result struct {
 
 // Check evaluates the deck against every format, in display order. cards maps
 // Oracle ID to card data; a deck item whose Oracle ID is missing has no local
-// card data and makes the deck not legal anywhere. Maybe-board items are
-// ignored.
+// card data and makes the deck not legal anywhere. Maybe-board and other-zone
+// items are ignored, as are deck extras (models.IsDeckExtra).
 func Check(items []models.DeckItem, cards map[string]scryfall.Card) []Result {
 	d := newDeck(items, cards)
 	results := make([]Result, len(formats))
@@ -101,7 +109,7 @@ func newDeck(items []models.DeckItem, cards map[string]scryfall.Card) deck {
 			continue
 		}
 		c, ok := cards[item.OracleID]
-		if ok && isNonDeckCard(c) {
+		if ok && models.IsDeckExtra(c) {
 			continue
 		}
 		if !ok {
@@ -150,9 +158,9 @@ func (d deck) checkCardLegality(f format, r *reasons) {
 			switch f.legality(c.Legalities) {
 			case scryfall.LegalityLegal, scryfall.LegalityRestricted:
 			case scryfall.LegalityBanned:
-				banned = append(banned, c.Name)
+				banned = append(banned, displayName(c))
 			default: // not_legal, or no data for this format
-				notLegal = append(notLegal, c.Name)
+				notLegal = append(notLegal, displayName(c))
 			}
 		}
 	}
@@ -212,7 +220,7 @@ func (d deck) checkCommandZone(r *reasons) (identity map[scryfall.Color]bool, ok
 	var invalid []string
 	for _, c := range leaders {
 		if !canLead(c) {
-			invalid = append(invalid, c.Name)
+			invalid = append(invalid, displayName(c))
 		}
 	}
 	if len(invalid) > 0 {
@@ -220,7 +228,7 @@ func (d deck) checkCommandZone(r *reasons) (identity map[scryfall.Color]bool, ok
 		return nil, false
 	}
 	if len(leaders) == 2 && (leaders[0].OracleID == leaders[1].OracleID || !validPair(leaders[0], leaders[1])) {
-		r.add("Not a valid commander pair: %s + %s", leaders[0].Name, leaders[1].Name)
+		r.add("Not a valid commander pair: %s + %s", displayName(leaders[0]), displayName(leaders[1]))
 		return nil, false
 	}
 	return identityOf(leaders), true
@@ -293,12 +301,12 @@ func (d deck) checkCopies(f format, r *reasons, defaultLimit int, zones ...zoneC
 		}
 		if f.legality(c.Legalities) == scryfall.LegalityRestricted {
 			if n > 1 {
-				restricted = append(restricted, fmt.Sprintf("%s (%d)", c.Name, n))
+				restricted = append(restricted, fmt.Sprintf("%s (%d)", displayName(c), n))
 			}
 			continue
 		}
 		if limit := copyLimit(c, defaultLimit); n > limit {
-			over[limit] = append(over[limit], fmt.Sprintf("%s (%d)", c.Name, n))
+			over[limit] = append(over[limit], fmt.Sprintf("%s (%d)", displayName(c), n))
 		}
 	}
 
@@ -330,7 +338,7 @@ func (d deck) checkIdentity(r *reasons, leader string, identity map[scryfall.Col
 				continue
 			}
 			if slices.ContainsFunc(c.ColorIdentity, func(col scryfall.Color) bool { return !identity[col] }) {
-				outside = append(outside, c.Name)
+				outside = append(outside, displayName(c))
 			}
 		}
 	}
@@ -339,8 +347,8 @@ func (d deck) checkIdentity(r *reasons, leader string, identity map[scryfall.Col
 	}
 }
 
-// expand returns the zone's cards, one entry per copy, sorted by name. known
-// is false when any of them has no card data.
+// expand returns the zone's cards, one entry per copy, sorted by displayed name.
+// known is false when any of them has no card data.
 func (d deck) expand(z zoneCounts) (cards []scryfall.Card, known bool) {
 	known = true
 	for oracleID, n := range z {
@@ -353,16 +361,16 @@ func (d deck) expand(z zoneCounts) (cards []scryfall.Card, known bool) {
 			cards = append(cards, c)
 		}
 	}
-	slices.SortFunc(cards, func(a, b scryfall.Card) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(cards, func(a, b scryfall.Card) int { return cmp.Compare(displayName(a), displayName(b)) })
 	return cards, known
 }
 
-// names returns the names of the zone's cards that have card data.
+// names returns the displayed names of the zone's cards that have card data.
 func (d deck) names(z zoneCounts) []string {
 	var names []string
 	for oracleID := range z {
 		if c, ok := d.cards[oracleID]; ok {
-			names = append(names, c.Name)
+			names = append(names, displayName(c))
 		}
 	}
 	return names
