@@ -36,6 +36,7 @@ export { useAsyncAction } from './composables/useAsyncAction.svelte';
 export { usePolling } from './composables/usePolling.svelte';
 export { useExpressionValidation } from './composables/useExpressionValidation.svelte';
 export { useRuleCrud } from './composables/useRuleCrud.svelte';
+export { useStorageReorder } from './composables/useStorageReorder.svelte';
 export { usePersistedViewMode } from './composables/usePersistedViewMode.svelte';
 
 // Components
@@ -210,6 +211,8 @@ export {
 	sortCardsBySetAndCollector
 } from './utils/sort-cards';
 export type { SetSortable } from './utils/sort-cards';
+export { compareStorageLocations } from './utils/sort-storage';
+export type { StorageLocationSortable } from './utils/sort-storage';
 export { getUniqueTreatments, groupCardsByTreatment } from './utils/search-results';
 export type { CardWithTreatment, GroupedCardsResult } from './utils/search-results';
 export { audio } from './utils/audio';
