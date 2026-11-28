@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { deserialize, enhance } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { enhance } from '$app/forms';
 	import {
 		PageHeader,
 		Modal,
@@ -10,27 +9,16 @@
 		StorageLocationRow,
 		notifications,
 		getActionError,
-		type StorageLocation
+		useStorageReorder
 	} from '#lib';
-	import type { DragDropState } from '@thisux/sveltednd';
 	import type { PageData } from './$types';
 	import { Plus } from '@lucide/svelte';
 
 	let { data }: { data: PageData } = $props();
 
-	// Derive storage locations from server data, overlaid with any in-flight optimistic reorder
-	const storageLocations = $derived(data.locations || []);
-	let optimisticLocations = $state<StorageLocation[] | null>(null);
-	const displayedLocations = $derived(optimisticLocations ?? storageLocations);
-
-	let isSavingOrder = false;
-	let pendingUpdates: Array<{ id: number; sort_order: number }> | null = null;
-
-	function takePendingUpdates() {
-		const next = pendingUpdates;
-		pendingUpdates = null;
-		return next;
-	}
+	// Server data overlaid with any in-flight optimistic reorder
+	const reorder = useStorageReorder(() => data.locations || []);
+	const displayedLocations = $derived(reorder.displayed);
 
 	let showCreateModal = $state(false);
 	let isCreating = $state(false);
@@ -40,91 +28,6 @@
 		name: '',
 		storage_type: 'Box' as 'Box' | 'Binder'
 	});
-
-	function applyReorder(fromIndex: number, toIndex: number) {
-		if (
-			fromIndex < 0 ||
-			toIndex < 0 ||
-			fromIndex >= displayedLocations.length ||
-			toIndex >= displayedLocations.length ||
-			fromIndex === toIndex
-		) {
-			return;
-		}
-
-		const next = [...displayedLocations];
-		const [moved] = next.splice(fromIndex, 1);
-		next.splice(toIndex, 0, moved);
-
-		const updated = next.map((loc, idx) => ({
-			...loc,
-			sort_order: idx + 1
-		}));
-
-		optimisticLocations = updated;
-		void persistOrder(updated.map((loc) => ({ id: loc.id, sort_order: loc.sort_order })));
-	}
-
-	function handleDrop(state: DragDropState<StorageLocation>) {
-		const { draggedItem, targetContainer } = state;
-		if (!draggedItem || targetContainer === undefined || targetContainer === null) return;
-
-		const targetIndex = parseInt(targetContainer, 10);
-		const draggedIndex = displayedLocations.findIndex((loc) => loc.id === draggedItem.id);
-		if (Number.isNaN(targetIndex) || draggedIndex === -1 || draggedIndex === targetIndex) return;
-
-		applyReorder(draggedIndex, targetIndex);
-	}
-
-	async function persistOrder(updates: Array<{ id: number; sort_order: number }>) {
-		if (isSavingOrder) {
-			pendingUpdates = updates;
-			return;
-		}
-
-		isSavingOrder = true;
-		let current: Array<{ id: number; sort_order: number }> | null = updates;
-
-		try {
-			while (current) {
-				const batch = current;
-
-				const formData = new FormData();
-				formData.append('updates', JSON.stringify(batch));
-
-				const response = await fetch('?/reorder', {
-					method: 'POST',
-					body: formData
-				});
-
-				const result = deserialize(await response.text());
-				if (result.type !== 'success') {
-					const errorMsg =
-						result.type === 'failure'
-							? getActionError(result.data, 'Failed to save storage location order')
-							: 'Failed to save storage location order';
-					notifications.error(errorMsg);
-					await refreshAll().catch(() => {});
-					break;
-				}
-
-				current = takePendingUpdates();
-				if (current) {
-					continue;
-				}
-
-				await refreshAll();
-				current = takePendingUpdates();
-			}
-		} catch {
-			notifications.error('Failed to save storage location order');
-			await refreshAll().catch(() => {});
-		} finally {
-			optimisticLocations = null;
-			pendingUpdates = null;
-			isSavingOrder = false;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -158,9 +61,9 @@
 							{location}
 							{index}
 							total={displayedLocations.length}
-							onDrop={handleDrop}
-							onMoveUp={() => applyReorder(index, index - 1)}
-							onMoveDown={() => applyReorder(index, index + 1)} />
+							onDrop={reorder.handleDrop}
+							onMoveUp={() => reorder.moveUp(index)}
+							onMoveDown={() => reorder.moveDown(index)} />
 					{/each}
 				</div>
 			</div>
@@ -247,8 +150,8 @@
 	}
 
 	:global(.drag-over) {
-		background-color: hsl(var(--p) / 0.15);
-		box-shadow: 0 0 0 2px hsl(var(--p) / 0.3);
+		background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 30%, transparent);
 		transform: scale(1.01);
 	}
 </style>
