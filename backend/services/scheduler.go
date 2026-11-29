@@ -125,7 +125,7 @@ func NewScheduler(bulkDataService *BulkDataService, incrementalSyncService *Incr
 		{
 			Name:           "bulk_data_update",
 			DisplayName:    "Full Card Data Update",
-			Description:    "Downloads Scryfall's full bulk card data to refresh all cards and daily prices.",
+			Description:    "Downloads Scryfall's full bulk card data to refresh prices, card text and legalities for every card.",
 			Interval:       7 * 24 * time.Hour,
 			JobType:        models.JobTypeBulkDataImport,
 			ExclusiveGroup: "card_sync",
@@ -141,7 +141,7 @@ func NewScheduler(bulkDataService *BulkDataService, incrementalSyncService *Incr
 		{
 			Name:           "incremental_card_sync",
 			DisplayName:    "Incremental Card Sync",
-			Description:    "Syncs new and updated cards from Scryfall's manifest without downloading the full bulk file.",
+			Description:    "Adds new cards and refreshes changed card images from Scryfall's manifest without downloading the full bulk file. Prices and card text refresh with the Full Card Data Update.",
 			Interval:       24 * time.Hour,
 			JobType:        models.JobTypeIncrementalCardSync,
 			ExclusiveGroup: "card_sync",

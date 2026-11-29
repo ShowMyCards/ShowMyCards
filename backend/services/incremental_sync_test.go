@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	scryfall "github.com/BlueMonday/go-scryfall"
 	"gorm.io/driver/sqlite"
@@ -446,6 +449,50 @@ func TestIncrementalSyncService_ColdStartEmptyDBFallback(t *testing.T) {
 	if meta.Mode != "full_fallback" || meta.FallbackReason != "empty_database" || meta.ProcessedCards != 2 {
 		t.Errorf("unexpected metadata: %+v", meta)
 	}
+}
+
+func TestIncrementalSyncService_FallbackRecordsFullImportRun(t *testing.T) {
+	t.Run("successful fallback stamps the full import task", func(t *testing.T) {
+		syncService, bulkService, _, settingsService, _ := setupIncrementalSyncTest(t, &fakeManifestClient{})
+		serveBulkData(t, bulkService, []scryfall.Card{
+			{ID: "bulk-1", OracleID: "o1", Name: "Bulk One", Set: "tst"},
+		})
+
+		before := time.Now().Add(-time.Second)
+		job, _ := syncService.CreateSyncJob(context.Background())
+		if err := syncService.Sync(context.Background(), job.ID); err != nil {
+			t.Fatalf("Sync failed: %v", err)
+		}
+
+		lastRun, err := settingsService.GetTime(context.Background(), "bulk_data_update_last_run")
+		if err != nil || lastRun == nil || lastRun.Before(before) {
+			t.Errorf("expected bulk_data_update_last_run to be stamped, got %v (err %v)", lastRun, err)
+		}
+		status, _ := settingsService.Get(context.Background(), "bulk_data_update_last_status")
+		if status != TaskStatusSuccess {
+			t.Errorf("expected bulk_data_update_last_status %q, got %q", TaskStatusSuccess, status)
+		}
+	})
+
+	t.Run("failed fallback leaves the full import task due", func(t *testing.T) {
+		syncService, _, _, settingsService, _ := setupIncrementalSyncTest(t, &fakeManifestClient{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		}))
+		t.Cleanup(server.Close)
+		if err := settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+			t.Fatalf("failed to set bulk data URL: %v", err)
+		}
+
+		job, _ := syncService.CreateSyncJob(context.Background())
+		if err := syncService.Sync(context.Background(), job.ID); err == nil {
+			t.Fatal("expected Sync to fail when the bulk fallback fails")
+		}
+
+		if lastRun, _ := settingsService.GetTime(context.Background(), "bulk_data_update_last_run"); lastRun != nil {
+			t.Errorf("expected bulk_data_update_last_run to stay unset, got %v", lastRun)
+		}
+	})
 }
 
 func TestIncrementalSyncService_ThresholdExceededEarlyFallback(t *testing.T) {

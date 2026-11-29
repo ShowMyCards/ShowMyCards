@@ -276,6 +276,13 @@ func (s *IncrementalSyncService) scanManifestDiff(
 		manifestByID: make(map[string]manifestDiffItem),
 	}
 
+	slog.Info("starting manifest scan",
+		"component", "incremental_sync",
+		"languages", len(s.languages),
+		"local_cards", len(localState),
+		"request_interval", scryfallclient.ManifestRequestInterval,
+	)
+
 	for _, lang := range s.languages {
 		if err := s.scanLanguageManifest(ctx, jobID, manifestURL, lang, fallbackThreshold, localState, seenIDs, &res); err != nil {
 			return manifestDiffResult{}, err
@@ -318,7 +325,20 @@ func (s *IncrementalSyncService) scanLanguageManifest(
 		}
 		res.pagesFetched++
 
+		scannedBefore, newBefore, updatedBefore := res.entriesScanned, res.newCards, res.updatedCards
 		diffManifestEntries(page.Data, localState, seenIDs, res)
+
+		hasNext := page.HasMore && page.NextPage != ""
+		slog.Info("manifest page evaluated",
+			"component", "incremental_sync",
+			"lang", lang,
+			"page", pagesForLang,
+			"evaluated", res.entriesScanned-scannedBefore,
+			"new", res.newCards-newBefore,
+			"updated", res.updatedCards-updatedBefore,
+			"pending_hydration", len(res.toHydrate),
+			"has_next_page", hasNext,
+		)
 
 		s.updateJobMetadata(ctx, jobID, IncrementalSyncMetadata{
 			Mode:                   "incremental",
@@ -335,7 +355,7 @@ func (s *IncrementalSyncService) scanLanguageManifest(
 			return nil
 		}
 
-		if !page.HasMore || page.NextPage == "" {
+		if !hasNext {
 			return nil
 		}
 		if page.NextPage == pageURL {
@@ -437,6 +457,16 @@ func (s *IncrementalSyncService) hydrateCards(
 			meta.ProcessedCards += len(dbCards)
 		}
 
+		slog.Info("hydration batch saved",
+			"component", "incremental_sync",
+			"batch", start/scryfallclient.MaxCollectionBatchSize+1,
+			"batches", (len(diff.toHydrate)+scryfallclient.MaxCollectionBatchSize-1)/scryfallclient.MaxCollectionBatchSize,
+			"saved", len(dbCards),
+			"not_found", len(notFoundIDs),
+			"processed_total", meta.ProcessedCards,
+			"remaining", len(diff.toHydrate)-end,
+		)
+
 		s.updateJobMetadata(ctx, jobID, meta)
 	}
 
@@ -518,6 +548,16 @@ func (s *IncrementalSyncService) runFullFallback(ctx context.Context, jobID uint
 
 	if err != nil {
 		return fmt.Errorf("full bulk fallback: %w", err)
+	}
+
+	// The fallback was a complete full import, so record it against the
+	// weekly full import task too; otherwise that task re-downloads the
+	// whole bulk file as soon as it comes due.
+	if setErr := s.settingsService.SetTime(ctx, "bulk_data_update_last_run", time.Now()); setErr != nil {
+		slog.Warn("failed to update time setting", "key", "bulk_data_update_last_run", "error", setErr)
+	}
+	if setErr := s.settingsService.Set(ctx, "bulk_data_update_last_status", TaskStatusSuccess); setErr != nil {
+		slog.Warn("failed to update status setting", "key", "bulk_data_update_last_status", "error", setErr)
 	}
 	return nil
 }
