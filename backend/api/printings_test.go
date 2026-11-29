@@ -130,7 +130,9 @@ type printingsTestSetup struct {
 	boxA models.StorageLocation
 }
 
-func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *services.SettingsService) {
+// newCardTestDB opens an in-memory SQLite database with the tables the search
+// handlers touch, including the generated card columns.
+func newCardTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -155,6 +157,12 @@ func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *
 			t.Fatalf("failed to add generated column: %v", err)
 		}
 	}
+	return db
+}
+
+func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *services.SettingsService) {
+	t.Helper()
+	db := newCardTestDB(t)
 
 	boxA := models.StorageLocation{Name: "Box A", StorageType: models.Box}
 	if err := db.Create(&boxA).Error; err != nil {

@@ -6,6 +6,7 @@ import (
 	"backend/services"
 	"backend/utils"
 	"context"
+	"errors"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -43,13 +44,16 @@ func NewSearchHandler(client cardSource, db *gorm.DB, settingsService *services.
 }
 
 // SearchResponse wraps search results with pagination metadata. Each result
-// carries its inventory data and per-Oracle deck availability.
+// carries its inventory data and per-Oracle deck availability. Warnings holds
+// Scryfall's non-fatal notes about the query (e.g. an invalid clause it
+// ignored) and is always present, possibly empty.
 // tygo:export
 type SearchResponse struct {
 	Data       []InventoryCard `json:"data"`
 	Page       int             `json:"page"`
 	TotalCards int             `json:"total_cards"`
 	HasMore    bool            `json:"has_more"`
+	Warnings   []string        `json:"warnings"`
 }
 
 // CardPrices represents card pricing information
@@ -159,6 +163,16 @@ func (h *SearchHandler) Search(c fiber.Ctx) error {
 		UniqueMode: uniqueMode,
 	})
 	if err != nil {
+		// Scryfall answers a search that matches nothing with a 404
+		// not_found error. To us that is an empty result, not a failure.
+		var scryfallErr *goscryfall.Error
+		if errors.As(err, &scryfallErr) && scryfallErr.Code == "not_found" {
+			return c.JSON(SearchResponse{
+				Data:     []InventoryCard{},
+				Page:     page,
+				Warnings: nonNilStrings(scryfallErr.Warnings),
+			})
+		}
 		return utils.HandleScryfallError(c, err, "failed to search cards")
 	}
 
@@ -219,6 +233,7 @@ func (h *SearchHandler) Search(c fiber.Ctx) error {
 		Page:       result.Page,
 		TotalCards: result.TotalCards,
 		HasMore:    result.HasMore,
+		Warnings:   nonNilStrings(result.Warnings),
 	}
 
 	return c.JSON(response)
@@ -301,6 +316,15 @@ func (h *SearchHandler) Autocomplete(c fiber.Ctx) error {
 	}
 
 	return c.JSON(AutocompleteResponse{Suggestions: suggestions})
+}
+
+// nonNilStrings returns s, or an empty slice when s is nil, so it encodes as
+// [] rather than null.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func hasLanguageClause(query string) bool {

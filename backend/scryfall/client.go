@@ -123,6 +123,9 @@ type SearchResult struct {
 	TotalCards int
 	HasMore    bool
 	Page       int
+	// Warnings are Scryfall's non-fatal notes about the query, such as an
+	// invalid clause it ignored.
+	Warnings []string
 }
 
 // SearchOptions contains options for searching cards
@@ -172,6 +175,7 @@ func (c *Client) SearchWithOptions(ctx context.Context, query string, opts Searc
 		TotalCards: result.TotalCards,
 		HasMore:    result.HasMore,
 		Page:       opts.Page,
+		Warnings:   result.Warnings,
 	}, nil
 }
 

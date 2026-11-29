@@ -11,6 +11,7 @@
 		PageHeader,
 		StatsCard,
 		EmptyState,
+		Notification,
 		Pagination,
 		ViewToggle,
 		CardFilter,
@@ -259,6 +260,17 @@
 	</div>
 
 	{#if data.search?.data}
+		{#if data.search.data.warnings?.length}
+			<!-- Scryfall ignored part of the query (e.g. an impossible c:wc). -->
+			<Notification type="warning">
+				<ul>
+					{#each data.search.data.warnings as warning (warning)}
+						<li>{warning}</li>
+					{/each}
+				</ul>
+			</Notification>
+		{/if}
+
 		<StatsCard
 			stats={[
 				{

@@ -7,6 +7,12 @@ import type { PageData } from './$types';
 
 // Kit's own runtime (e.g. $app/forms) imports afterNavigate from this module, so it must be stubbed too.
 vi.mock('$app/navigation', () => ({ refreshAll: vi.fn(), afterNavigate: vi.fn() }));
+// Kit's real deserialize needs the client transport, which isn't initialised
+// under vitest. Action responses in these tests carry plain JSON data.
+vi.mock('$app/forms', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$app/forms')>()),
+	deserialize: (text: string) => JSON.parse(text)
+}));
 
 function makeCard(id: string, name: string): InventoryCard {
 	return {
@@ -62,7 +68,8 @@ describe('/search/+page.svelte', () => {
 						data: [makeCard('a', 'Sol Ring'), makeCard('b', 'Sol Talisman')],
 						page: 1,
 						total_cards: 2,
-						has_more: false
+						has_more: false,
+						warnings: []
 					}
 				}
 			})
@@ -72,6 +79,58 @@ describe('/search/+page.svelte', () => {
 		await expect.element(page.getByRole('combobox', { name: 'Search language' })).toHaveValue('de');
 		await expect.element(page.getByText('Results Found')).toBeInTheDocument();
 		await expect.element(page.getByText('Sol Talisman').first()).toBeInTheDocument();
+		vi.restoreAllMocks();
+	});
+
+	it("shows Scryfall's warnings about ignored query terms", async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]', { status: 200 }));
+		const warning =
+			'Invalid expression “c:wc” was ignored. A card cannot be both colored and colorless.';
+		await render(Page, {
+			data: makeData({
+				search: {
+					query: 'c:wc',
+					data: {
+						data: [makeCard('a', 'Sol Ring')],
+						page: 1,
+						total_cards: 1,
+						has_more: false,
+						warnings: [warning]
+					}
+				}
+			})
+		});
+
+		await expect.element(page.getByText(warning)).toBeInTheDocument();
+		await expect.element(page.getByText('Sol Ring').first()).toBeInTheDocument();
+		vi.restoreAllMocks();
+	});
+
+	it('shows the empty state and "Did you mean" suggestions for a zero-result search', async () => {
+		const actionResult = {
+			type: 'success',
+			status: 200,
+			data: { suggestions: ['Lightning Bolt'] }
+		};
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(new Response(JSON.stringify(actionResult), { status: 200 }));
+		await render(Page, {
+			data: makeData({
+				search: {
+					query: 'lightnig bolt',
+					data: { data: [], page: 1, total_cards: 0, has_more: false, warnings: [] }
+				}
+			})
+		});
+
+		await expect.element(page.getByText('No cards found')).toBeInTheDocument();
+		await expect.element(page.getByText('Did you mean:')).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'Lightning Bolt' })).toBeInTheDocument();
+		expect(fetchSpy).toHaveBeenCalledWith(
+			'?/autocomplete',
+			expect.objectContaining({ method: 'POST' })
+		);
 		vi.restoreAllMocks();
 	});
 
