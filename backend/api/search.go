@@ -23,6 +23,7 @@ type cardSource interface {
 	SearchWithOptions(ctx context.Context, query string, opts scryfall.SearchOptions) (scryfall.SearchResult, error)
 	GetByID(ctx context.Context, id string) (goscryfall.Card, error)
 	Autocomplete(ctx context.Context, query string) ([]string, error)
+	FuzzyName(ctx context.Context, name string) (string, error)
 }
 
 // SearchHandler handles card search endpoints
@@ -307,6 +308,19 @@ func (h *SearchHandler) Autocomplete(c fiber.Ctx) error {
 	if err != nil {
 		slog.Warn("autocomplete failed", "component", "search", "error", err)
 		return c.JSON(AutocompleteResponse{Suggestions: []string{}})
+	}
+
+	// Autocomplete only matches name prefixes, so a typo ("lightnig bolt")
+	// yields nothing. Fall back to Scryfall's typo-tolerant fuzzy name match.
+	if len(result) == 0 {
+		name, err := h.client.FuzzyName(c.RequestCtx(), query)
+		if err != nil || name == "" {
+			// Usually not_found: no match, an ambiguous name, or a query that
+			// isn't a card name at all. No suggestion is the right answer.
+			slog.Debug("fuzzy name lookup found no suggestion", "component", "search", "error", err)
+			return c.JSON(AutocompleteResponse{Suggestions: []string{}})
+		}
+		result = []string{name}
 	}
 
 	// Limit to 5 suggestions

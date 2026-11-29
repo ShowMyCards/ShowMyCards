@@ -124,6 +124,10 @@ func (p *printingsCardSource) Autocomplete(context.Context, string) ([]string, e
 	return nil, nil
 }
 
+func (p *printingsCardSource) FuzzyName(context.Context, string) (string, error) {
+	return "", errors.New("not implemented")
+}
+
 type printingsTestSetup struct {
 	app  *fiber.App
 	db   *gorm.DB
