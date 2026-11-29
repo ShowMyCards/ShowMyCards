@@ -100,12 +100,7 @@ func (h *SearchHandler) Printings(c fiber.Ctx) error {
 			"Failed to compute deck availability", "allocation service failed", err)
 	}
 
-	oa := availability.OracleAvailabilityFor(oracleID)
-	deck := DeckAvailability{
-		Owned:  oa.Owned,
-		Decked: oa.Owned - oa.Free,
-		Free:   oa.Free,
-	}
+	deck := newDeckAvailability(availability.OracleAvailabilityFor(oracleID))
 
 	results := make([]InventoryCard, len(cards))
 	for i := range cards {

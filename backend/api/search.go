@@ -208,14 +208,9 @@ func (h *SearchHandler) Search(c fiber.Ctx) error {
 	}
 	results := make([]InventoryCard, len(cards))
 	for i := range cards {
-		oa := availability.OracleAvailabilityFor(cards[i].OracleID)
 		results[i] = InventoryCard{
 			EnhancedCardResult: cards[i],
-			Deck: DeckAvailability{
-				Owned:  oa.Owned,
-				Decked: oa.Owned - oa.Free,
-				Free:   oa.Free,
-			},
+			Deck:               newDeckAvailability(availability.OracleAvailabilityFor(cards[i].OracleID)),
 		}
 	}
 

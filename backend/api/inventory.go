@@ -283,6 +283,16 @@ type DeckAvailability struct {
 	Free   int `json:"free"`
 }
 
+// newDeckAvailability converts an Oracle's allocation result into the
+// owned / decked / free summary served to the frontend.
+func newDeckAvailability(oa services.OracleAvailability) DeckAvailability {
+	return DeckAvailability{
+		Owned:  oa.Owned,
+		Decked: oa.Owned - oa.Free,
+		Free:   oa.Free,
+	}
+}
+
 // InventoryCard is an inventory card result enriched with its deck-availability
 // summary. The deck block is inventory-specific and kept off the search-shared
 // EnhancedCardResult.
@@ -422,14 +432,9 @@ func (h *InventoryHandler) ListAsCards(c fiber.Ctx) error {
 	// Attach per-Oracle deck availability (owned / decked / free) to every card.
 	cards := make([]InventoryCard, len(enhancedResults))
 	for i := range enhancedResults {
-		oa := availability.OracleAvailabilityFor(enhancedResults[i].OracleID)
 		cards[i] = InventoryCard{
 			EnhancedCardResult: enhancedResults[i],
-			Deck: DeckAvailability{
-				Owned:  oa.Owned,
-				Decked: oa.Owned - oa.Free,
-				Free:   oa.Free,
-			},
+			Deck:               newDeckAvailability(availability.OracleAvailabilityFor(enhancedResults[i].OracleID)),
 		}
 	}
 
