@@ -23,6 +23,7 @@ frontend/.svelte-kit/
 frontend/build/
 frontend/test-results/
 frontend/.vitest/
+frontend/**/__screenshots__/
 frontend/.output/
 frontend/.vercel/
 frontend/.netlify/

@@ -8,15 +8,17 @@
 		Notification,
 		StorageLocationRow,
 		notifications,
-		getActionError
+		getActionError,
+		useStorageReorder
 	} from '#lib';
 	import type { PageData } from './$types';
 	import { Plus } from '@lucide/svelte';
 
 	let { data }: { data: PageData } = $props();
 
-	// Derive storage locations from server data
-	const storageLocations = $derived(data.locations || []);
+	// Server data overlaid with any in-flight optimistic reorder
+	const reorder = useStorageReorder(() => data.locations || []);
+	const displayedLocations = $derived(reorder.displayed);
 
 	let showCreateModal = $state(false);
 	let isCreating = $state(false);
@@ -44,7 +46,7 @@
 
 	{#if data.error}
 		<Notification type="error">{data.error}</Notification>
-	{:else if storageLocations.length === 0}
+	{:else if displayedLocations.length === 0}
 		<EmptyState message="No storage locations yet">
 			<button onclick={() => (showCreateModal = true)} class="btn btn-primary">
 				Create your first location
@@ -54,8 +56,14 @@
 		<div class="card bg-base-200 shadow-lg">
 			<div class="card-body p-0">
 				<div class="divide-y divide-base-300">
-					{#each storageLocations as location (location.id)}
-						<StorageLocationRow {location} />
+					{#each displayedLocations as location, index (location.id)}
+						<StorageLocationRow
+							{location}
+							{index}
+							total={displayedLocations.length}
+							onDrop={reorder.handleDrop}
+							onMoveUp={() => reorder.moveUp(index)}
+							onMoveDown={() => reorder.moveDown(index)} />
 					{/each}
 				</div>
 			</div>
@@ -132,3 +140,18 @@
 		</div>
 	</form>
 </Modal>
+
+<style>
+	:global(.dragging) {
+		opacity: 0.5;
+		box-shadow:
+			0 10px 15px -3px rgb(0 0 0 / 0.1),
+			0 4px 6px -4px rgb(0 0 0 / 0.1);
+	}
+
+	:global(.drag-over) {
+		background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 30%, transparent);
+		transform: scale(1.01);
+	}
+</style>
