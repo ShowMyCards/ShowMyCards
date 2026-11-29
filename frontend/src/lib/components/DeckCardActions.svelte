@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { DeckZone, EnrichedDeckItem } from '#lib';
-	import { notifications, getActionError, PICKABLE_ZONES, ZONE_LABELS } from '#lib';
+	import { getDisplayName, notifications, getActionError, PICKABLE_ZONES, ZONE_LABELS } from '#lib';
 	import { refreshAll } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { ChevronDown, Trash2 } from '@lucide/svelte';
@@ -18,6 +18,7 @@
 
 	// Maybe-board items never count as demand, so they carry no availability signal.
 	const isDemand = $derived(item.zone !== 'maybe');
+	const displayName = $derived(getDisplayName(item) || 'card');
 	// Tokens and other extras always stay in the Other section: no zone picker.
 	// Real cards can't be moved into Other either, so it isn't in PICKABLE_ZONES.
 	const canMove = $derived(item.zone !== 'other');
@@ -105,9 +106,7 @@
 				quantity: String(moveQty)
 			});
 			if (ok) {
-				notifications.success(
-					`Moved ${moveQty} ${item.name || 'card'} to ${ZONE_LABELS[moveZone]}`
-				);
+				notifications.success(`Moved ${moveQty} ${displayName} to ${ZONE_LABELS[moveZone]}`);
 				close();
 			} else {
 				cancelMove();
@@ -123,7 +122,7 @@
 		try {
 			const ok = await post('deleteItem', { item_id: String(item.id) });
 			if (ok) {
-				notifications.success(`Removed ${item.name || 'card'} from deck`);
+				notifications.success(`Removed ${displayName} from deck`);
 				close();
 			}
 		} finally {
@@ -138,7 +137,7 @@
 	<summary
 		class="btn btn-ghost btn-xs btn-square"
 		title="Card actions"
-		aria-label="Card actions for {item.name || 'card'}">
+		aria-label="Card actions for {displayName}">
 		<ChevronDown class="h-4 w-4" />
 	</summary>
 	<div

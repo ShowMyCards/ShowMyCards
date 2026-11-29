@@ -382,6 +382,10 @@ func TestIncrementalSyncService_MultiPageAndBatchedHydration(t *testing.T) {
 	if meta.ManifestPagesFetched != 3 || meta.NewCards != 160 || meta.UpdatedCards != 1 || meta.UnchangedCards != 1 || meta.ProcessedCards != 161 {
 		t.Errorf("unexpected metadata: %+v", meta)
 	}
+	if meta.Phase != "completed" || meta.DeckItemsChecked == nil || meta.DeckItemsMoved == nil || meta.DeckResortError != "" {
+		t.Errorf("expected completed phase with deck resort recorded, got phase=%q checked=%v moved=%v err=%q",
+			meta.Phase, meta.DeckItemsChecked, meta.DeckItemsMoved, meta.DeckResortError)
+	}
 }
 
 func TestIncrementalSyncService_AllNotFoundBatchSucceeds(t *testing.T) {
@@ -448,6 +452,10 @@ func TestIncrementalSyncService_ColdStartEmptyDBFallback(t *testing.T) {
 	_ = json.Unmarshal([]byte(updatedJob.Metadata), &meta)
 	if meta.Mode != "full_fallback" || meta.FallbackReason != "empty_database" || meta.ProcessedCards != 2 {
 		t.Errorf("unexpected metadata: %+v", meta)
+	}
+	if meta.Phase != "completed" || meta.DeckItemsChecked == nil || *meta.DeckItemsChecked != 0 || meta.DeckResortError != "" {
+		t.Errorf("expected completed phase with deck resort recorded, got phase=%q checked=%v err=%q",
+			meta.Phase, meta.DeckItemsChecked, meta.DeckResortError)
 	}
 }
 

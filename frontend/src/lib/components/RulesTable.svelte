@@ -70,8 +70,8 @@
 	}
 
 	:global(.drag-over) {
-		background-color: hsl(var(--p) / 0.15);
-		box-shadow: 0 0 0 2px hsl(var(--p) / 0.3);
+		background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 30%, transparent);
 		transform: scale(1.01);
 	}
 </style>

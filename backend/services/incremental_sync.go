@@ -47,6 +47,15 @@ type IncrementalSyncMetadata struct {
 	ProcessedCards         int      `json:"processed_cards"`
 	FailedCards            int      `json:"failed_cards"`
 	FailureExamples        []string `json:"failure_examples,omitempty"`
+	DeckItemsChecked       *int     `json:"deck_items_checked,omitempty"`
+	DeckItemsMoved         *int     `json:"deck_items_moved,omitempty"`
+	DeckResortError        string   `json:"deck_resort_error,omitempty"`
+}
+
+func (m *IncrementalSyncMetadata) setDeckResort(o DeckResortOutcome) {
+	m.DeckItemsChecked = o.ItemsChecked
+	m.DeckItemsMoved = o.ItemsMoved
+	m.DeckResortError = o.Error
 }
 
 // IncrementalSyncService syncs new and updated cards using Scryfall's
@@ -227,18 +236,20 @@ func (s *IncrementalSyncService) syncInternal(ctx context.Context, jobID uint) e
 		return err
 	}
 
-	meta.Phase = "completed"
-	s.updateJobMetadata(ctx, jobID, meta)
-
 	if err := checkSyncFailureRate(meta); err != nil {
+		meta.Phase = "failed"
+		s.updateJobMetadata(ctx, jobID, meta)
 		return err
 	}
 
 	if meta.ProcessedCards > 0 {
-		if _, err := models.ReclassifyDeckExtras(ctx, s.db); err != nil {
-			slog.Error("failed to reclassify deck extras after incremental sync", "error", err)
-		}
+		meta.Phase = "resorting_decks"
+		s.updateJobMetadata(ctx, jobID, meta)
+		meta.setDeckResort(resortDeckExtras(ctx, s.db, "incremental sync"))
 	}
+
+	meta.Phase = "completed"
+	s.updateJobMetadata(ctx, jobID, meta)
 
 	slog.Info("incremental sync completed",
 		"component", "incremental_sync",
@@ -539,10 +550,14 @@ func (s *IncrementalSyncService) runFullFallback(ctx context.Context, jobID uint
 	if result.TotalCards > 0 || err == nil {
 		meta := baseMeta
 		meta.Phase = "completed"
+		if err != nil {
+			meta.Phase = "failed"
+		}
 		meta.TotalCards = result.TotalCards
 		meta.ProcessedCards = result.ProcessedCards
 		meta.FailedCards = result.FailedCards
 		meta.FailureExamples = result.FailureExamples
+		meta.setDeckResort(result.DeckResort)
 		s.updateJobMetadata(ctx, jobID, meta)
 	}
 

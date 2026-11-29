@@ -134,11 +134,14 @@ type BulkDataListResponse struct {
 
 // JobMetadata represents the metadata stored in job.Metadata field
 type JobMetadata struct {
-	TotalCards      int      `json:"total_cards"`
-	ProcessedCards  int      `json:"processed_cards"`
-	FailedCards     int      `json:"failed_cards"`
-	FailureExamples []string `json:"failure_examples"` // First 10 failures, max 100 chars each
-	Phase           string   `json:"phase"`            // "downloading", "importing", "completed"
+	TotalCards       int      `json:"total_cards"`
+	ProcessedCards   int      `json:"processed_cards"`
+	FailedCards      int      `json:"failed_cards"`
+	FailureExamples  []string `json:"failure_examples"` // First 10 failures, max 100 chars each
+	Phase            string   `json:"phase"`            // "fetching_list", "downloading_and_importing", "resorting_decks", "completed", "failed"
+	DeckItemsChecked *int     `json:"deck_items_checked,omitempty"`
+	DeckItemsMoved   *int     `json:"deck_items_moved,omitempty"`
+	DeckResortError  string   `json:"deck_resort_error,omitempty"`
 }
 
 // BulkImportProgress reports incremental progress from streamBulkImport.
@@ -149,12 +152,14 @@ type BulkImportProgress struct {
 	FailureExamples []string
 }
 
-// BulkImportResult summarizes a completed streamBulkImport run.
+// BulkImportResult summarizes a streamBulkImport run. DeckResort is only
+// populated when the import passed its failure-rate check.
 type BulkImportResult struct {
 	TotalCards      int
 	ProcessedCards  int
 	FailedCards     int
 	FailureExamples []string
+	DeckResort      DeckResortOutcome
 }
 
 // DownloadAndImport downloads and imports bulk data from Scryfall with context support
@@ -212,12 +217,19 @@ func (s *BulkDataService) downloadAndImportInternal(ctx context.Context, jobID u
 	})
 
 	if result.TotalCards > 0 || err == nil {
+		phase := "completed"
+		if err != nil {
+			phase = "failed"
+		}
 		s.updateJobMetadata(ctx, jobID, JobMetadata{
-			Phase:           "completed",
-			TotalCards:      result.TotalCards,
-			ProcessedCards:  result.ProcessedCards,
-			FailedCards:     result.FailedCards,
-			FailureExamples: result.FailureExamples,
+			Phase:            phase,
+			TotalCards:       result.TotalCards,
+			ProcessedCards:   result.ProcessedCards,
+			FailedCards:      result.FailedCards,
+			FailureExamples:  result.FailureExamples,
+			DeckItemsChecked: result.DeckResort.ItemsChecked,
+			DeckItemsMoved:   result.DeckResort.ItemsMoved,
+			DeckResortError:  result.DeckResort.Error,
 		})
 	}
 
@@ -323,12 +335,40 @@ func (s *BulkDataService) streamBulkImport(ctx context.Context, onProgress func(
 	}
 
 	// Step 4: With fresh card data, put deck tokens and other extras in their
-	// zone. A failure is logged, not returned: the card data itself was imported fine.
-	if _, err := models.ReclassifyDeckExtras(ctx, s.db); err != nil {
-		slog.Error("failed to reclassify deck extras after bulk import", "error", err)
+	// zone. The outcome is returned for the caller to record in its job
+	// metadata; a failure doesn't fail the import.
+	if onProgress != nil {
+		onProgress(BulkImportProgress{
+			Phase:           "resorting_decks",
+			ProcessedCards:  totalProcessed,
+			FailedCards:     totalFailed,
+			FailureExamples: allFailureExamples,
+		})
 	}
+	res.DeckResort = resortDeckExtras(ctx, s.db, "bulk import")
 
 	return res, nil
+}
+
+// DeckResortOutcome records the result of re-sorting deck extras after a card
+// import. Exactly one of the counts (both set) or Error is populated.
+type DeckResortOutcome struct {
+	ItemsChecked *int
+	ItemsMoved   *int
+	Error        string
+}
+
+// resortDeckExtras moves deck tokens and other extras into their zone using
+// freshly imported card data. A failure is logged and returned in the
+// outcome, not as an error: the card data itself was imported fine.
+func resortDeckExtras(ctx context.Context, db *gorm.DB, source string) DeckResortOutcome {
+	reclassify, err := models.ReclassifyDeckExtras(ctx, db)
+	if err != nil {
+		slog.Error("failed to reclassify deck extras", "source", source, "error", err)
+		return DeckResortOutcome{Error: err.Error()}
+	}
+	slog.Info("reclassified deck extras", "source", source, "checked", reclassify.Checked, "moved", reclassify.Moved)
+	return DeckResortOutcome{ItemsChecked: &reclassify.Checked, ItemsMoved: &reclassify.Moved}
 }
 
 func (s *BulkDataService) fetchBulkDataInfo(ctx context.Context, bulkDataURL string) (BulkDataInfo, error) {
