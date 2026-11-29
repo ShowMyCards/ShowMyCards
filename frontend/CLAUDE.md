@@ -99,7 +99,7 @@ bun run test:unit     # Run Vitest in watch mode
 
 ## Configuration
 
-- **Adapter**: `adapter-auto` (auto-detects deployment platform)
+- **Adapter**: `adapter-node` (Node server, run via Docker/supervisord)
 - **Preprocessor**: `vitePreprocess()` (TypeScript, PostCSS support)
 - **Tailwind**: Vite plugin with forms and typography plugins
 - **Vitest**: Browser mode with Playwright provider for component tests
