@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.5.0](https://github.com/ShowMyCards/ShowMyCards/compare/v0.4.0...v0.5.0) (2026-11-29)
+
+
+### Features
+
+* determine deck format legality ([#209](https://github.com/ShowMyCards/ShowMyCards/issues/209)) ([b89f45c](https://github.com/ShowMyCards/ShowMyCards/commit/b89f45c966162643e8a81d4389188ee3e94879bb))
+* edit task schedules on the Jobs page ([#217](https://github.com/ShowMyCards/ShowMyCards/issues/217)) ([45ec52a](https://github.com/ShowMyCards/ShowMyCards/commit/45ec52af3f642f15022cacc0f04dd6e2df1cbd5c))
+* export cards from decks and lists ([#206](https://github.com/ShowMyCards/ShowMyCards/issues/206)) ([10fd5a9](https://github.com/ShowMyCards/ShowMyCards/commit/10fd5a968e9731002c15cc2102891d2a0afad098))
+* incremental scryfall sync ([#229](https://github.com/ShowMyCards/ShowMyCards/issues/229)) ([67f242d](https://github.com/ShowMyCards/ShowMyCards/commit/67f242df08e0bb60e7d16771fd5864bdad042b38))
+* job detail view and registry-driven job history labels ([#218](https://github.com/ShowMyCards/ShowMyCards/issues/218)) ([20ef7bd](https://github.com/ShowMyCards/ShowMyCards/commit/20ef7bdf8629556cb864ffe0d36818ae3f2e160c))
+* localize card names in deck view ([#220](https://github.com/ShowMyCards/ShowMyCards/issues/220)) ([c332857](https://github.com/ShowMyCards/ShowMyCards/commit/c33285741a66f0283a1cdc741be5a8e45f047478))
+* move tokens and other extras into a separate Other deck section ([#213](https://github.com/ShowMyCards/ShowMyCards/issues/213)) ([95ed0d5](https://github.com/ShowMyCards/ShowMyCards/commit/95ed0d5886517e286162294b9e7ee0b257f207e2))
+* order storage locations ([#227](https://github.com/ShowMyCards/ShowMyCards/issues/227)) ([fb7626a](https://github.com/ShowMyCards/ShowMyCards/commit/fb7626aa408f587446d55606c229721f246edd82))
+* preserve search query in the URL ([#132](https://github.com/ShowMyCards/ShowMyCards/issues/132)) ([#212](https://github.com/ShowMyCards/ShowMyCards/issues/212)) ([01f2aa0](https://github.com/ShowMyCards/ShowMyCards/commit/01f2aa068d4f8c266b778815cde8bf90ef0e49e9))
+* record a Job for every scheduled task run ([#215](https://github.com/ShowMyCards/ShowMyCards/issues/215)) ([4762dd7](https://github.com/ShowMyCards/ShowMyCards/commit/4762dd7e2902b8181cc1af6e622f87ed02a86d75))
+* run any scheduled task on demand ([#216](https://github.com/ShowMyCards/ShowMyCards/issues/216)) ([db2b908](https://github.com/ShowMyCards/ShowMyCards/commit/db2b9088c647bcba56133daff1f0d63fcdc23beb))
+* show reason for deck overcommitment ([#208](https://github.com/ShowMyCards/ShowMyCards/issues/208)) ([3d95c52](https://github.com/ShowMyCards/ShowMyCards/commit/3d95c5297791bca8755fbfef8276ac42b871d987))
+* standardize task settings keys and drive scheduler API from the registry ([#214](https://github.com/ShowMyCards/ShowMyCards/issues/214)) ([d58437f](https://github.com/ShowMyCards/ShowMyCards/commit/d58437f98773aa66f38fe9581b6fe3fc2126cefb))
+
+
+### Bug Fixes
+
+* record deck re-sort result on bulk import job ([#224](https://github.com/ShowMyCards/ShowMyCards/issues/224)) ([4b9002e](https://github.com/ShowMyCards/ShowMyCards/commit/4b9002eba8eac159987646434bed1cfc52234081))
+* replace sets catalog transactionally to avoid code unique constr… ([#225](https://github.com/ShowMyCards/ShowMyCards/issues/225)) ([320e046](https://github.com/ShowMyCards/ShowMyCards/commit/320e046b5811292d7a0b846ade9999e722b09b53))
+* show clickable non-english owned other printings ([#228](https://github.com/ShowMyCards/ShowMyCards/issues/228)) ([359b5da](https://github.com/ShowMyCards/ShowMyCards/commit/359b5da6c58c0432ec5d736369983b16884379b8))
+
+
+### Dependencies
+
+* **deps:** update oven/bun:1-alpine docker digest to da81667 ([#235](https://github.com/ShowMyCards/ShowMyCards/issues/235)) ([62f01a6](https://github.com/ShowMyCards/ShowMyCards/commit/62f01a64b8dc2c186ad62dae3f74a07f8ab20644))
+
 ## [0.4.0](https://github.com/ShowMyCards/ShowMyCards/compare/v0.3.0...v0.4.0) (2026-11-19)
 
 
