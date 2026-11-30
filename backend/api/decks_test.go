@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"backend/models"
 
@@ -1667,6 +1668,53 @@ func TestDeckLegality_LocalizedCardNames(t *testing.T) {
 	seedDeckItem(t, db, deck.ID, "oracle-island", models.ZoneMain, 54)
 	seedPinnedDeckItem(t, db, deck.ID, "oracle-lotus", "lotus-de", models.ZoneMain, 1)
 	seedDeckItem(t, db, deck.ID, "oracle-bolt", models.ZoneMain, 5)
+
+	got := fetchDeckLegality(t, app, deck.ID)
+	modern := got["modern"]
+	wantReasons := []string{
+		"Banned: Schwarzer Lotus",
+		"More than 4 copies: Blitzschlag (5)",
+	}
+	if modern.Legal || !reflect.DeepEqual(modern.Reasons, wantReasons) {
+		t.Errorf("modern legality: got legal=%v reasons=%q, want legal=false reasons=%q",
+			modern.Legal, modern.Reasons, wantReasons)
+	}
+}
+
+func TestDeckLegality_FirstItemWinsAndFallbackToPreferred(t *testing.T) {
+	app, db := setupDeckTestApp(t)
+	deck := createTestDeck(t, db, "Resolution Precedence")
+
+	legal := allLegalLegalities()
+	bannedInModern := allLegalLegalities()
+	bannedInModern.Modern = scryfall.LegalityBanned
+
+	createLocalizedDeckTestCard(t, db, "island-en", "oracle-island", "Island", "", "m10", "234", "en", "Basic Land — Island", legal)
+
+	// Oracle 1: first item (earlier created_at) is pinned German, second item is pinned English.
+	// First item must win -> "Blitzschlag".
+	createLocalizedDeckTestCard(t, db, "bolt-en", "oracle-bolt", "Lightning Bolt", "", "m10", "146", "en", "Instant", legal)
+	createLocalizedDeckTestCard(t, db, "bolt-de", "oracle-bolt", "Lightning Bolt", "Blitzschlag", "m10", "146", "de", "Instant", legal)
+
+	// Oracle 2: first item is pinned to a printing missing locally; second item is pinned English.
+	// First item must win and fall back to the Oracle's preferred (owned German) printing -> "Schwarzer Lotus".
+	createLocalizedDeckTestCard(t, db, "lotus-en", "oracle-lotus", "Black Lotus", "", "lea", "232", "en", "Artifact", bannedInModern)
+	createLocalizedDeckTestCard(t, db, "lotus-de", "oracle-lotus", "Black Lotus", "Schwarzer Lotus", "lea", "232", "de", "Artifact", bannedInModern)
+	addDeckInventory(t, db, "oracle-lotus", "lotus-de", 1)
+
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	items := []models.DeckItem{
+		{BaseModel: models.BaseModel{CreatedAt: t0}, DeckID: deck.ID, OracleID: "oracle-island", Zone: models.ZoneMain, DesiredQuantity: 56},
+		{BaseModel: models.BaseModel{CreatedAt: t0.Add(time.Second)}, DeckID: deck.ID, OracleID: "oracle-bolt", ScryfallID: "bolt-de", Zone: models.ZoneMain, DesiredQuantity: 3},
+		{BaseModel: models.BaseModel{CreatedAt: t0.Add(2 * time.Second)}, DeckID: deck.ID, OracleID: "oracle-bolt", ScryfallID: "bolt-en", Zone: models.ZoneSide, DesiredQuantity: 2},
+		{BaseModel: models.BaseModel{CreatedAt: t0.Add(3 * time.Second)}, DeckID: deck.ID, OracleID: "oracle-lotus", ScryfallID: "lotus-missing", Zone: models.ZoneMain, DesiredQuantity: 1},
+		{BaseModel: models.BaseModel{CreatedAt: t0.Add(4 * time.Second)}, DeckID: deck.ID, OracleID: "oracle-lotus", ScryfallID: "lotus-en", Zone: models.ZoneSide, DesiredQuantity: 1},
+	}
+	for i := range items {
+		if err := db.Create(&items[i]).Error; err != nil {
+			t.Fatalf("failed to seed deck item %d: %v", i, err)
+		}
+	}
 
 	got := fetchDeckLegality(t, app, deck.ID)
 	modern := got["modern"]

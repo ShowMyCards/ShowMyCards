@@ -1,6 +1,7 @@
 package legality_test
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -614,5 +615,114 @@ func TestCheck_LocalizedCardNames(t *testing.T) {
 		)
 		results := newDeck().add(pir, models.ZoneCommand, 1).add(toothy, models.ZoneCommand, 1).fill(models.ZoneMain, 98).check()
 		expect(t, results, "commander")
+	})
+}
+
+func TestCheckWithResolver(t *testing.T) {
+	toMap := func(results []legality.Result) map[string]legality.Result {
+		m := make(map[string]legality.Result, len(results))
+		for _, r := range results {
+			m[r.Format] = r
+		}
+		return m
+	}
+
+	t.Run("skips resolver when no card is named in any failing reason", func(t *testing.T) {
+		island := card("Island", typeLine("Basic Land — Island"))
+		d := newDeck().add(island, models.ZoneMain, 60)
+
+		calls := 0
+		results, err := legality.CheckWithResolver(d.items, d.cards, func(oracleIDs []string) (map[string]scryfall.Card, error) {
+			calls++
+			return nil, nil
+		})
+		if err != nil {
+			t.Fatalf("CheckWithResolver: %v", err)
+		}
+		if calls != 0 {
+			t.Errorf("expected resolver not to be called, got %d calls", calls)
+		}
+		got := toMap(results)
+		expect(t, got, "modern")
+		expect(t, got, "commander", "No commander", "Deck has 60 cards (needs exactly 100)")
+	})
+
+	t.Run("resolves only failing oracles and re-sorts localized names", func(t *testing.T) {
+		island := card("Island", typeLine("Basic Land — Island"))
+		lotusEN := card("Black Lotus", legal(func(l *scryfall.Legalities) { l.Modern = scryfall.LegalityBanned }))
+		boltEN := card("Lightning Bolt")
+		leaderAEN := card("Leader A", typeLine("Legendary Creature — Human"), colors(G))
+		leaderBEN := card("Leader B", typeLine("Legendary Creature — Human"), colors(G))
+
+		d := newDeck().
+			add(island, models.ZoneMain, 54).
+			add(lotusEN, models.ZoneMain, 1).
+			add(boltEN, models.ZoneMain, 5).
+			add(leaderAEN, models.ZoneCommand, 1).
+			add(leaderBEN, models.ZoneCommand, 1)
+
+		// Localized names deliberately reverse the alphabetical order of the commander pair.
+		localized := map[string]scryfall.Card{
+			lotusEN.OracleID:   card("Black Lotus", printedName("Schwarzer Lotus"), legal(func(l *scryfall.Legalities) { l.Modern = scryfall.LegalityBanned })),
+			boltEN.OracleID:    card("Lightning Bolt", printedName("Blitzschlag")),
+			leaderAEN.OracleID: card("Leader A", printedName("Zweiter"), typeLine("Legendary Creature — Human"), colors(G)),
+			leaderBEN.OracleID: card("Leader B", printedName("Erster"), typeLine("Legendary Creature — Human"), colors(G)),
+		}
+
+		var requested []string
+		calls := 0
+		results, err := legality.CheckWithResolver(d.items, d.cards, func(oracleIDs []string) (map[string]scryfall.Card, error) {
+			calls++
+			requested = slices.Clone(oracleIDs)
+			out := make(map[string]scryfall.Card, len(oracleIDs))
+			for _, id := range oracleIDs {
+				if c, ok := localized[id]; ok {
+					out[id] = c
+				}
+			}
+			return out, nil
+		})
+		if err != nil {
+			t.Fatalf("CheckWithResolver: %v", err)
+		}
+		if calls != 1 {
+			t.Fatalf("expected 1 resolver call, got %d", calls)
+		}
+
+		wantRequested := []string{lotusEN.OracleID, leaderAEN.OracleID, leaderBEN.OracleID, boltEN.OracleID}
+		slices.Sort(wantRequested)
+		if !slices.Equal(requested, wantRequested) {
+			t.Errorf("resolver called with %q, want %q (island should be excluded)", requested, wantRequested)
+		}
+
+		got := toMap(results)
+		expect(t, got, "modern",
+			"Banned: Schwarzer Lotus",
+			"Modern has no command zone",
+			"More than 4 copies: Blitzschlag (5)",
+		)
+		expect(t, got, "commander",
+			"Not a valid commander pair: Erster + Zweiter",
+			"Deck has 62 cards (needs exactly 100)",
+			"More than 1 copy: Blitzschlag (5)",
+		)
+
+		// Caller's cards map must not be mutated.
+		if d.cards[boltEN.OracleID].PrintedName != nil {
+			t.Errorf("caller's cards map was mutated")
+		}
+	})
+
+	t.Run("propagates resolver error", func(t *testing.T) {
+		lotus := card("Black Lotus", legal(func(l *scryfall.Legalities) { l.Modern = scryfall.LegalityBanned }))
+		d := newDeck().add(lotus, models.ZoneMain, 1)
+
+		sentinel := errors.New("db unavailable")
+		_, err := legality.CheckWithResolver(d.items, d.cards, func(oracleIDs []string) (map[string]scryfall.Card, error) {
+			return nil, sentinel
+		})
+		if !errors.Is(err, sentinel) {
+			t.Errorf("got err %v, want wrapped %v", err, sentinel)
+		}
 	})
 }

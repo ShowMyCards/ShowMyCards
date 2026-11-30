@@ -630,7 +630,8 @@ func (h *DeckHandler) Legality(c fiber.Ctx) error {
 		return utils.ReturnError(c, fiber.StatusBadRequest, "invalid id")
 	}
 
-	db := h.db.WithContext(c.RequestCtx())
+	ctx := c.RequestCtx()
+	db := h.db.WithContext(ctx)
 
 	var deck models.Deck
 	if err := db.First(&deck, id).Error; err != nil {
@@ -649,65 +650,92 @@ func (h *DeckHandler) Legality(c fiber.Ctx) error {
 			"Failed to fetch deck items", "database query failed", err)
 	}
 
-	// Resolve each item's printing the same way ListItems does so legality
-	// reasons use the same localized card names shown in the deck view. Pinned
-	// items whose exact printing is not stored locally still fall back to a
-	// representative printing of their Oracle so missing printings don't look
-	// like missing card data.
-	ctx := c.RequestCtx()
+	cards, resolve, err := h.legalityCards(ctx, items)
+	if err != nil {
+		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
+			"Failed to check deck legality", "card query failed", err)
+	}
+
+	results, err := legality.CheckWithResolver(items, cards, resolve)
+	if err != nil {
+		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
+			"Failed to check deck legality", "card query failed", err)
+	}
+
+	resp := make([]FormatLegality, len(results))
+	for i, r := range results {
+		resp[i] = FormatLegality(r)
+	}
+	return c.JSON(resp)
+}
+
+// legalityCards loads one Scryfall card per distinct Oracle in items (ordered
+// by created_at ASC so the first item per Oracle wins) and returns a resolver
+// for legality.CheckWithResolver. Pinned items with local data use their exact
+// printing; unpinned items and pinned items without local data fall back to an
+// arbitrary printing via GetAnyCardsByOracle so rules evaluation avoids the
+// slower printing-ranking query. The returned resolver upgrades only those
+// fallback Oracles to preferred/localized printings when they appear in a
+// failing reason.
+func (h *DeckHandler) legalityCards(ctx context.Context, items []models.DeckItem) (map[string]scryfall.Card, func([]string) (map[string]scryfall.Card, error), error) {
+	db := h.db.WithContext(ctx)
+
+	firstByOracle := make([]models.DeckItem, 0, len(items))
+	seen := make(map[string]bool, len(items))
 	pinnedIDs := make([]string, 0, len(items))
 	for _, item := range items {
+		if seen[item.OracleID] {
+			continue
+		}
+		seen[item.OracleID] = true
+		firstByOracle = append(firstByOracle, item)
 		if item.ScryfallID != "" {
 			pinnedIDs = append(pinnedIDs, item.ScryfallID)
 		}
 	}
+
 	pinnedCards, err := models.GetScryfallCardsByIDs(db, pinnedIDs)
 	if err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to check deck legality", "card query failed", err)
+		return nil, nil, fmt.Errorf("fetching pinned cards: %w", err)
 	}
 
-	fallbackOracleIDs := make([]string, 0, len(items))
-	seenFallback := make(map[string]bool)
-	for _, item := range items {
-		if item.ScryfallID != "" {
-			if _, ok := pinnedCards[item.ScryfallID]; ok {
-				continue
-			}
-		}
-		if !seenFallback[item.OracleID] {
-			seenFallback[item.OracleID] = true
-			fallbackOracleIDs = append(fallbackOracleIDs, item.OracleID)
-		}
-	}
-	oracleCards, err := h.preferredCardsByOracle(ctx, fallbackOracleIDs)
-	if err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to check deck legality", "card query failed", err)
-	}
-
-	cards := make(map[string]scryfall.Card, len(items))
-	for _, item := range items {
-		if _, exists := cards[item.OracleID]; exists {
-			continue
-		}
+	cards := make(map[string]scryfall.Card, len(firstByOracle))
+	var fallbackIDs []string
+	for _, item := range firstByOracle {
 		if item.ScryfallID != "" {
 			if card, ok := pinnedCards[item.ScryfallID]; ok {
 				cards[item.OracleID] = card
 				continue
 			}
 		}
-		if card, ok := oracleCards[item.OracleID]; ok {
-			cards[item.OracleID] = card
-		}
+		fallbackIDs = append(fallbackIDs, item.OracleID)
 	}
 
-	results := legality.Check(items, cards)
-	resp := make([]FormatLegality, len(results))
-	for i, r := range results {
-		resp[i] = FormatLegality(r)
+	anyCards, err := models.GetAnyCardsByOracle(db, fallbackIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("fetching fallback cards: %w", err)
 	}
-	return c.JSON(resp)
+
+	fallback := make(map[string]bool, len(anyCards))
+	for oracleID, card := range anyCards {
+		cards[oracleID] = card
+		fallback[oracleID] = true
+	}
+
+	resolve := func(oracleIDs []string) (map[string]scryfall.Card, error) {
+		var need []string
+		for _, oracleID := range oracleIDs {
+			if fallback[oracleID] {
+				need = append(need, oracleID)
+			}
+		}
+		if len(need) == 0 {
+			return nil, nil
+		}
+		return h.preferredCardsByOracle(ctx, need)
+	}
+
+	return cards, resolve, nil
 }
 
 // enrichDeckItems maps deck items to EnrichedDeckItem, adding Scryfall card
