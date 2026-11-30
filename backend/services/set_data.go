@@ -5,6 +5,7 @@ import (
 	"backend/version"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -161,6 +162,11 @@ func (s *SetDataService) downloadAndImportInternal(ctx context.Context, jobID ui
 		return fmt.Errorf("failed to create icon directory: %w", err)
 	}
 
+	existingCodeOwners, err := s.loadExistingCodeOwners(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to load existing set codes: %w", err)
+	}
+
 	// Step 3: Download icons and import sets
 	s.updateJobMetadata(ctx, jobID, SetJobMetadata{
 		Phase:     "downloading_icons",
@@ -180,8 +186,14 @@ func (s *SetDataService) downloadAndImportInternal(ctx context.Context, jobID ui
 			return fmt.Errorf("import cancelled: %w", err)
 		}
 
+		// Re-download the icon if the code belonged to a different set (or was
+		// previously pruned from an existing catalog and its old file remained
+		// on disk).
+		prevOwner, existed := existingCodeOwners[set.Code]
+		forceDownload := len(existingCodeOwners) > 0 && (!existed || prevOwner != set.ID)
+
 		// Download icon if needed
-		iconFilename, downloaded, err := s.downloadIconIfNeeded(ctx, set.IconSVGURI, set.Code)
+		iconFilename, downloaded, err := s.downloadIconIfNeeded(ctx, set.IconSVGURI, set.Code, forceDownload)
 		if err != nil {
 			metadata.FailedSets++
 			if len(metadata.FailureExamples) < 10 {
@@ -246,17 +258,48 @@ func (s *SetDataService) downloadSets(ctx context.Context) ([]scryfall.Set, erro
 	return sets, nil
 }
 
-func (s *SetDataService) downloadIconIfNeeded(ctx context.Context, iconURL, setCode string) (string, bool, error) {
+func (s *SetDataService) loadExistingCodeOwners(ctx context.Context) (map[string]string, error) {
+	var rows []struct {
+		Code       string
+		ScryfallID string
+	}
+	if err := s.db.WithContext(ctx).Model(&models.Set{}).Select("code, scryfall_id").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("querying existing sets: %w", err)
+	}
+
+	owners := make(map[string]string, len(rows))
+	for _, row := range rows {
+		owners[row.Code] = row.ScryfallID
+	}
+	return owners, nil
+}
+
+func (s *SetDataService) downloadIconIfNeeded(ctx context.Context, iconURL, setCode string, forceDownload bool) (filename string, downloaded bool, err error) {
+	iconFilename := setCode + ".svg"
+	iconPath := filepath.Join(s.dataDir, "set-icons", iconFilename)
+
+	// If the code changed ownership and we cannot replace the cached file,
+	// remove the stale icon so the previous set's icon isn't served and a
+	// subsequent import will retry downloading it.
+	if forceDownload {
+		defer func() {
+			if err != nil || iconURL == "" {
+				if removeErr := os.Remove(iconPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+					slog.Warn("failed to remove stale icon file", "path", iconPath, "error", removeErr)
+				}
+			}
+		}()
+	}
+
 	if iconURL == "" {
 		return "", false, nil
 	}
 
-	filename := setCode + ".svg"
-	iconPath := filepath.Join(s.dataDir, "set-icons", filename)
-
-	// Check if icon already exists
-	if _, err := os.Stat(iconPath); err == nil {
-		return filename, false, nil // Already exists
+	// Check if icon already exists unless the cached file may belong to another set
+	if !forceDownload {
+		if _, statErr := os.Stat(iconPath); statErr == nil {
+			return iconFilename, false, nil // Already exists
+		}
 	}
 
 	// Download the icon
@@ -287,7 +330,7 @@ func (s *SetDataService) downloadIconIfNeeded(ctx context.Context, iconURL, setC
 		return "", false, fmt.Errorf("failed to write icon file: %w", err)
 	}
 
-	return filename, true, nil
+	return iconFilename, true, nil
 }
 
 func (s *SetDataService) scryfallSetToModel(set scryfall.Set, iconFilename string) *models.Set {
