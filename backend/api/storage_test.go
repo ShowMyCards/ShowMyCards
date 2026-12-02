@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -827,4 +828,77 @@ func TestBatchUpdateSortOrder_ValidationAndRollback(t *testing.T) {
 			t.Errorf("expected transaction rollback to keep sort_order 1, got %d", reloaded.SortOrder)
 		}
 	})
+}
+
+func TestListWithCounts_NonEnglishPriceBackfill(t *testing.T) {
+	app, db := setupTestApp(t)
+
+	if err := db.AutoMigrate(&models.Card{}); err != nil {
+		t.Fatalf("failed to migrate cards table: %v", err)
+	}
+	for _, stmt := range []string{
+		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
+		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
+		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatalf("failed to add generated column: %v", err)
+		}
+	}
+
+	loc := createTestLocation(t, db, models.Binder)
+
+	cards := []models.Card{
+		{
+			ScryfallID: "en-bolt",
+			OracleID:   "oracle-bolt",
+			RawJSON:    `{"id":"en-bolt","oracle_id":"oracle-bolt","name":"Lightning Bolt","lang":"en","set":"lea","collector_number":"161","prices":{"usd":"10.00","usd_foil":"25.00"}}`,
+		},
+		{
+			ScryfallID: "de-bolt",
+			OracleID:   "oracle-bolt",
+			RawJSON:    `{"id":"de-bolt","oracle_id":"oracle-bolt","name":"Lightning Bolt","printed_name":"Blitzschlag","lang":"de","set":"lea","collector_number":"161","prices":{}}`,
+		},
+	}
+	for _, c := range cards {
+		if err := db.Create(&c).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, inv := range []models.Inventory{
+		{ScryfallID: "de-bolt", OracleID: "oracle-bolt", Treatment: "nonfoil", Quantity: 2, StorageLocationID: &loc.ID},
+		{ScryfallID: "de-bolt", OracleID: "oracle-bolt", Treatment: "foil", Quantity: 1, StorageLocationID: &loc.ID},
+	} {
+		if err := db.Create(&inv).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/storage/with-counts", nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+	}
+
+	var results []StorageLocationWithCount
+	if err := json.NewDecoder(resp.Body).Decode(&results); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 location, got %d", len(results))
+	}
+
+	// 2 * $10.00 + 1 * $25.00 = $45.00
+	if math.Abs(results[0].TotalValue-45.0) > 0.001 {
+		t.Errorf("expected backfilled total_value 45.00, got %.2f", results[0].TotalValue)
+	}
+	if results[0].CardCount != 3 {
+		t.Errorf("expected card_count 3, got %d", results[0].CardCount)
+	}
 }
