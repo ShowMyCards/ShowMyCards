@@ -70,7 +70,14 @@
 	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
 
-	let { setCode, setName, rarity, isFoil } = $props();
+	interface Props {
+		setCode?: string;
+		setName?: string;
+		rarity?: string;
+		isFoil?: boolean;
+	}
+
+	let { setCode = '', setName = '', rarity = 'common', isFoil = false }: Props = $props();
 
 	let svgContent = $state<string | null>(null);
 
@@ -79,8 +86,11 @@
 	});
 
 	$effect(() => {
-		const code = setCode;
-		if (!code || !browser) return;
+		const code = setCode?.toLowerCase();
+		if (!code || !browser) {
+			svgContent = null;
+			return;
+		}
 
 		// Check cache first
 		const cached = svgCache.get(code);
@@ -89,21 +99,31 @@
 			return;
 		}
 
+		svgContent = null;
+		const controller = new AbortController();
+
 		// Fetch, sanitize, and cache
-		fetch(`/api/sets/${code}/icon`)
+		fetch(`/api/sets/code/${encodeURIComponent(code)}/icon`, { signal: controller.signal })
 			.then((res) => (res.ok ? res.text() : null))
 			.then((raw) => {
+				if (controller.signal.aborted) return;
 				if (raw) {
 					const safe = sanitizeSvg(raw);
 					if (safe) {
 						svgCache.set(code, safe);
 						svgContent = safe;
+						return;
 					}
 				}
+				svgContent = null;
 			})
 			.catch(() => {
-				svgContent = null;
+				if (!controller.signal.aborted) {
+					svgContent = null;
+				}
 			});
+
+		return () => controller.abort();
 	});
 </script>
 

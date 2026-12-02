@@ -1,0 +1,84 @@
+import { page } from 'vitest/browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import SetIcon from './SetIcon.svelte';
+
+const VALID_SVG =
+	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10H0z"/></svg>';
+
+describe('SetIcon', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('fetches the icon from /api/sets/code/:code/icon and renders the sanitized SVG', async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(new Response(VALID_SVG, { status: 200 }));
+
+		await render(SetIcon, {
+			setCode: 'WOT',
+			setName: 'Wilds of Eldraine: Enchanting Tales',
+			rarity: 'mythic',
+			isFoil: true
+		});
+
+		await vi.waitFor(() => {
+			expect(fetchSpy).toHaveBeenCalledWith(
+				'/api/sets/code/wot/icon',
+				expect.objectContaining({ signal: expect.any(AbortSignal) })
+			);
+		});
+
+		const icon = page.getByRole('img', { name: 'Wilds of Eldraine: Enchanting Tales' });
+		await expect.element(icon).toBeInTheDocument();
+		await vi.waitFor(() => {
+			expect(icon.element().querySelector('svg path')).not.toBeNull();
+		});
+	});
+
+	it('strips dangerous elements and event attributes from fetched SVG', async () => {
+		const maliciousSvg =
+			'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><path d="M0 0h10v10H0z" onclick="alert(3)"/></svg>';
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(maliciousSvg, { status: 200 }));
+
+		await render(SetIcon, {
+			setCode: 'dmu',
+			setName: 'Dominaria United',
+			rarity: 'rare',
+			isFoil: false
+		});
+
+		const icon = page.getByRole('img', { name: 'Dominaria United' });
+		await vi.waitFor(() => {
+			expect(icon.element().querySelector('svg path')).not.toBeNull();
+		});
+		expect(icon.element().querySelector('script')).toBeNull();
+		expect(icon.element().querySelector('svg')?.getAttribute('onload')).toBeNull();
+		expect(icon.element().querySelector('path')?.getAttribute('onclick')).toBeNull();
+	});
+
+	it('leaves the icon blank without throwing when the icon endpoint returns 404', async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(new Response('not found', { status: 404 }));
+
+		await render(SetIcon, {
+			setCode: 'missing-set',
+			setName: 'Unknown Set',
+			rarity: 'common',
+			isFoil: false
+		});
+
+		await vi.waitFor(() => {
+			expect(fetchSpy).toHaveBeenCalledWith(
+				'/api/sets/code/missing-set/icon',
+				expect.objectContaining({ signal: expect.any(AbortSignal) })
+			);
+		});
+
+		const icon = page.getByRole('img', { name: 'Unknown Set' });
+		await expect.element(icon).toBeInTheDocument();
+		expect(icon.element().querySelector('svg')).toBeNull();
+	});
+});
