@@ -3,25 +3,119 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import Page from './+page.svelte';
 import type { PageData } from './$types';
+import type { DashboardResponse } from '#lib';
 import { currency } from '#lib/stores/currency.svelte.ts';
 
-// +page.svelte expects the shape returned by its server load. Rendering the
-// component in isolation means supplying it directly.
-const data: PageData = {
-	stats: {
-		total_inventory_cards: 0,
-		total_wishlist_cards: 0,
-		total_collection_value: 0,
-		total_collected_from_lists: 0,
-		total_remaining_lists_value: 0,
-		total_collection_value_eur: 0,
-		total_collected_from_lists_eur: 0,
-		total_remaining_lists_value_eur: 0,
-		total_storage_locations: 0,
-		total_lists: 0,
-		unassigned_cards: 0
-	}
-};
+function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardResponse {
+	return {
+		stats: {
+			total_inventory_cards: 120,
+			unique_cards: 85,
+			total_collection_value: 450,
+			total_collection_value_eur: 380,
+			total_storage_locations: 4,
+			total_decks: 3,
+			ready_decks: 1,
+			total_deck_shortfall: 7,
+			total_lists: 2,
+			total_list_cards_wanted: 20,
+			total_list_cards_collected: 12,
+			lists_completion_percentage: 60,
+			total_remaining_lists_value: 95,
+			total_remaining_lists_value_eur: 72
+		},
+		attention: {
+			unassigned_cards: 0,
+			shared_decks_count: 0,
+			backup_failed: false
+		},
+		decks: [
+			{
+				id: 10,
+				name: 'Krenko Goblins',
+				total_cards_demand: 100,
+				aggregate_shortfall: 7,
+				aggregate_over_committed: 2,
+				last_activity_at: '2026-12-01T10:00:00Z'
+			},
+			{
+				id: 11,
+				name: 'Mono-Red Burn',
+				total_cards_demand: 75,
+				aggregate_shortfall: 0,
+				aggregate_over_committed: 0,
+				last_activity_at: '2026-11-30T10:00:00Z'
+			}
+		],
+		lists: [
+			{
+				id: 20,
+				name: 'Commander Staples',
+				total_cards_wanted: 10,
+				total_cards_collected: 6,
+				completion_percentage: 60,
+				remaining_value: 55,
+				remaining_value_eur: 42,
+				last_activity_at: '2026-12-01T12:00:00Z'
+			},
+			{
+				id: 21,
+				name: 'Done Wishlist',
+				total_cards_wanted: 10,
+				total_cards_collected: 10,
+				completion_percentage: 100,
+				remaining_value: 0,
+				remaining_value_eur: 0,
+				last_activity_at: '2026-11-28T12:00:00Z'
+			}
+		],
+		top_cards_usd: [
+			{
+				scryfall_id: 'usd-top-1',
+				name: 'Sheoldred, the Apocalypse',
+				language: 'en',
+				set_code: 'dmu',
+				set_name: 'Dominaria United',
+				rarity: 'mythic',
+				treatment: 'foil',
+				finishes: ['nonfoil', 'foil'],
+				quantity: 2,
+				storage_locations: ['Trade Binder'],
+				has_unassigned: true,
+				unit_price_usd: 90,
+				unit_price_eur: 45
+			}
+		],
+		top_cards_eur: [
+			{
+				scryfall_id: 'eur-top-1',
+				name: 'Lightning Bolt',
+				printed_name: 'Blitzschlag',
+				language: 'de',
+				set_code: 'lea',
+				set_name: 'Alpha',
+				rarity: 'common',
+				treatment: 'nonfoil',
+				finishes: ['nonfoil'],
+				quantity: 1,
+				storage_locations: ['Binder A', 'Binder B', 'Box C'],
+				has_unassigned: false,
+				unit_price_usd: 75,
+				unit_price_eur: 110
+			}
+		],
+		health: {
+			backup: { enabled: true, last_run: new Date().toISOString(), last_status: 'success' },
+			card_sync: { enabled: true, last_run: new Date().toISOString(), last_status: 'in_progress' },
+			price_data: { enabled: false }
+		},
+		...overrides
+	};
+}
+
+function makePageData(dashboard: DashboardResponse): PageData {
+	return { dashboard };
+}
 
 describe('/+page.svelte', () => {
 	beforeEach(() => {
@@ -31,54 +125,179 @@ describe('/+page.svelte', () => {
 		currency.set('usd');
 	});
 
-	it('uses the selected currency for all dashboard values', async () => {
-		currency.set('eur');
-		await render(Page, { data });
+	it('renders the button-free header and 4 clickable KPI tiles', async () => {
+		await render(Page, { data: makePageData(makeDashboard()) });
 
-		expect(page.getByText('€0.00', { exact: true }).elements()).toHaveLength(3);
-		expect(page.getByText('$0.00', { exact: true }).elements()).toHaveLength(0);
+		await expect.element(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+		await expect.element(page.getByText('85 unique cards')).toBeVisible();
+		await expect.element(page.getByText('Across 4 storage locations')).toBeVisible();
+		await expect.element(page.getByText('1 ready · 7 short')).toBeVisible();
+		await expect.element(page.getByText('60% · $95.00 left')).toBeVisible();
+
+		await expect
+			.element(page.getByRole('link', { name: /Collection\s+120/ }))
+			.toHaveAttribute('href', '/inventory/all');
+		await expect
+			.element(page.getByRole('link', { name: /Collection Value/ }))
+			.toHaveAttribute('href', '/inventory');
 	});
 
-	it.each(['usd', 'eur'] as const)(
-		'displays %s totals and updates all values when currency changes',
-		async (selectedCurrency) => {
-			currency.set(selectedCurrency);
-			await render(Page, {
-				data: {
-					stats: {
-						...data.stats,
-						total_collection_value: 120,
-						total_collected_from_lists: 60,
-						total_remaining_lists_value: 180,
-						total_collection_value_eur: 36,
-						total_collected_from_lists_eur: 18,
-						total_remaining_lists_value_eur: 54
+	it('updates values and top valuable cards immediately when switching currency', async () => {
+		await render(Page, { data: makePageData(makeDashboard()) });
+
+		await expect.element(page.getByText('$450.00', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('$55.00 left', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('Sheoldred, the Apocalypse')).toBeVisible();
+		await expect.element(page.getByText('$90.00', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('×2')).toBeVisible();
+		await expect.element(page.getByText('Trade Binder, Unassigned')).toBeVisible();
+
+		currency.set('eur');
+
+		await expect.element(page.getByText('€380.00', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('€42.00 left', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('60% · €72.00 left')).toBeVisible();
+		await expect.element(page.getByText('Blitzschlag')).toBeVisible();
+		await expect.element(page.getByText('€110.00', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('Binder A, Binder B +1')).toBeVisible();
+	});
+
+	it('hides Needs Attention when clear and shows links when triggers are active', async () => {
+		await render(Page, { data: makePageData(makeDashboard()) });
+		expect(page.getByRole('heading', { name: 'Needs Attention' }).elements()).toHaveLength(0);
+
+		await render(Page, {
+			data: makePageData(
+				makeDashboard({
+					attention: {
+						unassigned_cards: 5,
+						shared_decks_count: 1,
+						shared_deck_id: 10,
+						backup_failed: true
 					}
-				}
-			});
-			const expectedValues = {
-				usd: ['$120.00', '$60.00', '$180.00'],
-				eur: ['€36.00', '€18.00', '€54.00']
-			};
-			for (const value of expectedValues[selectedCurrency]) {
-				await expect.element(page.getByText(value, { exact: true })).toBeInTheDocument();
-			}
+				})
+			)
+		});
 
-			const nextCurrency = selectedCurrency === 'usd' ? 'eur' : 'usd';
-			currency.set(nextCurrency);
-			for (const value of expectedValues[nextCurrency]) {
-				await expect.element(page.getByText(value, { exact: true })).toBeInTheDocument();
-			}
-			for (const value of expectedValues[selectedCurrency]) {
-				await expect.element(page.getByText(value, { exact: true })).not.toBeInTheDocument();
-			}
-		}
-	);
+		await expect.element(page.getByRole('heading', { name: 'Needs Attention' })).toBeVisible();
+		await expect
+			.element(page.getByText('5 unassigned cards need a storage location'))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('link', { name: 'Review' }))
+			.toHaveAttribute('href', '/inventory/unassigned');
+		await expect
+			.element(page.getByRole('link', { name: 'Open deck' }))
+			.toHaveAttribute('href', '/decks/10');
+		await expect
+			.element(page.getByRole('link', { name: 'View jobs' }))
+			.toHaveAttribute('href', '/jobs');
+	});
 
-	it('should render h1', async () => {
-		await render(Page, { data });
+	it('links shared conflicts to /decks when multiple decks are affected', async () => {
+		await render(Page, {
+			data: makePageData(
+				makeDashboard({
+					attention: {
+						unassigned_cards: 0,
+						shared_decks_count: 3,
+						backup_failed: false
+					}
+				})
+			)
+		});
 
-		const heading = page.getByRole('heading', { level: 1 });
-		await expect.element(heading).toBeInTheDocument();
+		await expect.element(page.getByText('3 decks share over-committed cards')).toBeVisible();
+		await expect
+			.element(page.getByRole('link', { name: 'View decks' }))
+			.toHaveAttribute('href', '/decks');
+	});
+
+	it('renders Active Decks, Lists Progress, and Backup & Sync Health footer', async () => {
+		await render(Page, { data: makePageData(makeDashboard()) });
+
+		await expect.element(page.getByText('Krenko Goblins')).toBeVisible();
+		await expect.element(page.getByText('Short 7')).toBeVisible();
+		await expect.element(page.getByText('Shared 2')).toBeVisible();
+		await expect.element(page.getByText('Fully owned')).toBeVisible();
+
+		await expect.element(page.getByText('Commander Staples')).toBeVisible();
+		await expect.element(page.getByText('6 / 10 collected')).toBeVisible();
+		await expect.element(page.getByText('Complete')).toBeVisible();
+
+		await expect.element(page.getByText('Backup:')).toBeVisible();
+		await expect.element(page.getByText('Running')).toBeVisible();
+		await expect.element(page.getByText('Disabled')).toBeVisible();
+		await expect.element(page.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/jobs');
+	});
+
+	it('shows compact empty prompts when an active user has no decks or lists', async () => {
+		const dash = makeDashboard({
+			decks: [],
+			lists: [],
+			top_cards_usd: [],
+			top_cards_eur: []
+		});
+		dash.stats.total_decks = 0;
+		dash.stats.total_lists = 0;
+
+		await render(Page, { data: makePageData(dash) });
+
+		await expect.element(page.getByRole('link', { name: 'Go to Decks' })).toBeVisible();
+		await expect.element(page.getByRole('link', { name: 'Go to Lists' })).toBeVisible();
+		await expect
+			.element(page.getByText(/Price data will appear here after the next Scryfall/))
+			.toBeVisible();
+	});
+
+	it('shows the onboarding card when the collection, decks, and lists are all empty', async () => {
+		const empty: DashboardResponse = {
+			stats: {
+				total_inventory_cards: 0,
+				unique_cards: 0,
+				total_collection_value: 0,
+				total_collection_value_eur: 0,
+				total_storage_locations: 0,
+				total_decks: 0,
+				ready_decks: 0,
+				total_deck_shortfall: 0,
+				total_lists: 0,
+				total_list_cards_wanted: 0,
+				total_list_cards_collected: 0,
+				lists_completion_percentage: 0,
+				total_remaining_lists_value: 0,
+				total_remaining_lists_value_eur: 0
+			},
+			attention: { unassigned_cards: 0, shared_decks_count: 0, backup_failed: false },
+			decks: [],
+			lists: [],
+			top_cards_usd: [],
+			top_cards_eur: [],
+			health: {
+				backup: { enabled: true },
+				card_sync: { enabled: true },
+				price_data: { enabled: true }
+			}
+		};
+
+		await render(Page, { data: makePageData(empty) });
+
+		await expect
+			.element(page.getByRole('heading', { name: 'Get started with ShowMyCards' }))
+			.toBeVisible();
+		await expect.element(page.getByRole('link', { name: /Search Cards/ })).toBeVisible();
+		await expect.element(page.getByRole('link', { name: /Import a List/ })).toBeVisible();
+		await expect.element(page.getByRole('link', { name: /Set Up Storage/ })).toBeVisible();
+		await expect.element(page.getByText('Backup:')).toBeVisible();
+	});
+
+	it('shows load error without masquerading as an empty collection', async () => {
+		const errorData: PageData = { dashboard: null, error: 'Failed to fetch dashboard data' };
+		await render(Page, { data: errorData });
+
+		await expect.element(page.getByText('Failed to fetch dashboard data')).toBeVisible();
+		expect(
+			page.getByRole('heading', { name: 'Get started with ShowMyCards' }).elements()
+		).toHaveLength(0);
 	});
 });
