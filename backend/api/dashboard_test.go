@@ -777,3 +777,101 @@ func TestDashboard_UnassignedCardsCount(t *testing.T) {
 		t.Errorf("expected 10 total inventory cards (3+5+2), got %d", stats.TotalInventoryCards)
 	}
 }
+
+func TestDashboard_NonEnglishPriceBackfill(t *testing.T) {
+	app, db := setupDashboardTestApp(t)
+
+	// Add generated columns used by models.GetEnglishPricesByPrint (matches database/client.go).
+	for _, stmt := range []string{
+		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
+		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
+		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatalf("failed to add generated column: %v", err)
+		}
+	}
+
+	cards := []models.Card{
+		{
+			ScryfallID: "en-card",
+			OracleID:   "oracle-1",
+			RawJSON: `{"id":"en-card","oracle_id":"oracle-1","name":"Lightning Bolt","lang":"en","set":"lea","collector_number":"161","prices":{
+				"usd":"10.00","usd_foil":"20.00","usd_etched":"30.00",
+				"eur":"4.00","eur_foil":"7.00"
+			}}`,
+		},
+		{
+			ScryfallID: "de-card",
+			OracleID:   "oracle-1",
+			RawJSON:    `{"id":"de-card","oracle_id":"oracle-1","name":"Lightning Bolt","printed_name":"Blitzschlag","lang":"de","set":"lea","collector_number":"161","prices":{}}`,
+		},
+		{
+			ScryfallID: "jp-orphan",
+			OracleID:   "oracle-2",
+			RawJSON:    `{"id":"jp-orphan","oracle_id":"oracle-2","name":"Orphan Card","lang":"ja","set":"xyz","collector_number":"999","prices":{}}`,
+		},
+	}
+	for _, c := range cards {
+		if err := db.Create(&c).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	list := models.List{Name: "German Wishlist"}
+	if err := db.Create(&list).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	for _, treatment := range []string{"nonfoil", "foil", "etched"} {
+		if err := db.Create(&models.Inventory{
+			ScryfallID: "de-card", OracleID: "oracle-1", Treatment: treatment, Quantity: 2,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&models.ListItem{
+			ListID: list.ID, ScryfallID: "de-card", OracleID: "oracle-1",
+			Treatment: treatment, DesiredQuantity: 4, CollectedQuantity: 1,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Non-English card with no English counterpart stays $0/€0 without failing the request.
+	if err := db.Create(&models.Inventory{
+		ScryfallID: "jp-orphan", OracleID: "oracle-2", Treatment: "nonfoil", Quantity: 3,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := app.Test(httptest.NewRequest("GET", "/api/dashboard", nil))
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("expected status 200, got %d", resp.StatusCode)
+	}
+
+	var stats DashboardStats
+	if err := json.NewDecoder(resp.Body).Decode(&stats); err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+
+	// Inventory: 2 * (10+20+30) = 120 USD; 2 * (4+7+7) = 36 EUR.
+	// List collected: 1 * (10+20+30) = 60 USD; 1 * (4+7+7) = 18 EUR.
+	// List remaining: 3 * (10+20+30) = 180 USD; 3 * (4+7+7) = 54 EUR.
+	checks := map[string][2]float64{
+		"total_collection_value":          {stats.TotalCollectionValue, 120},
+		"total_collection_value_eur":      {stats.TotalCollectionValueEUR, 36},
+		"total_collected_from_lists":      {stats.TotalCollectedFromLists, 60},
+		"total_collected_from_lists_eur":  {stats.TotalCollectedFromListsEUR, 18},
+		"total_remaining_lists_value":     {stats.TotalRemainingListsValue, 180},
+		"total_remaining_lists_value_eur": {stats.TotalRemainingListsValueEUR, 54},
+	}
+	for field, pair := range checks {
+		if math.Abs(pair[0]-pair[1]) > 0.001 {
+			t.Errorf("%s: expected %.2f, got %.2f", field, pair[1], pair[0])
+		}
+	}
+}

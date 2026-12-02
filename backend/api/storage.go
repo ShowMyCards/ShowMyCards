@@ -257,6 +257,7 @@ func (h *StorageHandler) ListWithCounts(c fiber.Ctx) error {
 	if err != nil {
 		slog.Warn("failed to fetch some cards", "component", "storage", "error", err)
 	}
+	resolvedPrices := ResolveEnglishPrices(h.db.WithContext(c.RequestCtx()), scryfallCardMap)
 
 	// Step 5: Build results with counts and values
 	results := make([]StorageLocationWithCount, len(locations))
@@ -265,8 +266,8 @@ func (h *StorageHandler) ListWithCounts(c fiber.Ctx) error {
 		totalValue := 0.0
 
 		for _, item := range inventoryByLocation[location.ID] {
-			if scryfallCard, ok := scryfallCardMap[item.ScryfallID]; ok {
-				price := utils.ParsePriceFromScryfall(scryfallCard.Prices, item.Treatment)
+			if prices, ok := resolvedPrices[item.ScryfallID]; ok {
+				price := utils.ParsePriceFromScryfall(prices, item.Treatment)
 				totalValue += price * float64(item.Quantity)
 			}
 		}
