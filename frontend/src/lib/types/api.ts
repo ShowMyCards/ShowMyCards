@@ -49,11 +49,11 @@ export const DefaultJobRetentionDays = 30;
 // source: dashboard.go
 
 /**
- * DashboardHandler handles dashboard endpoints
+ * DashboardHandler handles dashboard endpoints.
  */
 export interface DashboardHandler {}
 /**
- * DashboardStats represents the statistics for the dashboard
+ * DashboardStats represents the legacy statistics returned by GET /api/dashboard/stats.
  * tygo:export
  */
 export interface DashboardStats {
@@ -68,6 +68,116 @@ export interface DashboardStats {
 	total_storage_locations: number /* int64 */;
 	total_lists: number /* int64 */;
 	unassigned_cards: number /* int64 */;
+}
+/**
+ * DashboardSummary holds the headline collection, deck, and list metrics for the dashboard KPIs.
+ * tygo:export
+ */
+export interface DashboardSummary {
+	total_inventory_cards: number /* int64 */;
+	unique_cards: number /* int64 */;
+	total_collection_value: number /* float64 */;
+	total_collection_value_eur: number /* float64 */;
+	total_storage_locations: number /* int64 */;
+	total_decks: number /* int */;
+	ready_decks: number /* int */;
+	total_deck_shortfall: number /* int */;
+	total_lists: number /* int */;
+	total_list_cards_wanted: number /* int */;
+	total_list_cards_collected: number /* int */;
+	lists_completion_percentage: number /* int */;
+	total_remaining_lists_value: number /* float64 */;
+	total_remaining_lists_value_eur: number /* float64 */;
+}
+/**
+ * DashboardAttention holds actionable items that warrant user review.
+ * tygo:export
+ */
+export interface DashboardAttention {
+	unassigned_cards: number /* int64 */;
+	shared_decks_count: number /* int */;
+	shared_deck_id?: number /* uint */;
+	backup_failed: boolean;
+}
+/**
+ * DashboardDeckItem represents a deck row in the dashboard's Active Decks section.
+ * tygo:export
+ */
+export interface DashboardDeckItem {
+	id: number /* uint */;
+	name: string;
+	total_cards_demand: number /* int */;
+	aggregate_shortfall: number /* int */;
+	aggregate_over_committed: number /* int */;
+	last_activity_at: string;
+}
+/**
+ * DashboardListItem represents a list row in the dashboard's Lists Progress section.
+ * tygo:export
+ */
+export interface DashboardListItem {
+	id: number /* uint */;
+	name: string;
+	total_cards_wanted: number /* int */;
+	total_cards_collected: number /* int */;
+	completion_percentage: number /* int */;
+	remaining_value: number /* float64 */;
+	remaining_value_eur: number /* float64 */;
+	last_activity_at: string;
+}
+/**
+ * DashboardTopCard represents a grouped inventory card ranked by single-copy unit price.
+ * tygo:export
+ */
+export interface DashboardTopCard {
+	scryfall_id: string;
+	name: string;
+	printed_name?: string;
+	language: string;
+	set_code: string;
+	set_name: string;
+	rarity: string;
+	treatment: string;
+	finishes: string[];
+	frame_effects?: string[];
+	promo_types?: string[];
+	image_uri?: string;
+	quantity: number /* int */;
+	storage_locations: string[];
+	has_unassigned: boolean;
+	unit_price_usd: number /* float64 */;
+	unit_price_eur: number /* float64 */;
+}
+/**
+ * DashboardTaskHealth summarizes the schedule state and freshness of a background task.
+ * tygo:export
+ */
+export interface DashboardTaskHealth {
+	enabled: boolean;
+	last_run?: string;
+	last_status?: string;
+}
+/**
+ * DashboardHealth summarizes backup and Scryfall data sync freshness.
+ * tygo:export
+ */
+export interface DashboardHealth {
+	backup: DashboardTaskHealth;
+	card_sync: DashboardTaskHealth;
+	price_data: DashboardTaskHealth;
+}
+/**
+ * DashboardResponse is the aggregated payload returned by GET /api/dashboard.
+ * tygo:export
+ */
+export interface DashboardResponse {
+	stats: DashboardSummary;
+	attention: DashboardAttention;
+	decks: DashboardDeckItem[];
+	lists: DashboardListItem[];
+	top_cards_usd: DashboardTopCard[];
+	top_cards_eur: DashboardTopCard[];
+	health: DashboardHealth;
 }
 
 //////////
