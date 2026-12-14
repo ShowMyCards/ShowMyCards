@@ -1,6 +1,6 @@
 module backend
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/BlueMonday/go-scryfall v0.11.0
@@ -22,8 +22,8 @@ require (
 	github.com/molecule-man/go-brrr v1.3.1 // indirect
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/tinylib/msgp v1.6.5 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
 

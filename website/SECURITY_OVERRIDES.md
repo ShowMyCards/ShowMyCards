@@ -8,7 +8,9 @@ it can be removed.
 
 ## Active overrides
 
-None. `package.json` currently has no `overrides` block.
+| Package | Pinned | Advisory | Severity | Parent (why we need it) | Remove when |
+| --- | --- | --- | --- | --- | --- |
+| `css-what` | `8.1.0` | [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4), [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff) | Moderate | `astro` → `svgo@4.1.0` requires `css-what@^7.0.0`, directly and through `css-select@6`. The fix is only in 8.1.0, a major version outside that range. | `svgo` requires `css-what` `>=8.1.0`, directly and through `css-select`, and `astro` resolves to that `svgo`. |
 
 ## Removed overrides
 
@@ -22,11 +24,6 @@ Known dev-only finding: `@tailwindcss/typography` pins a vulnerable
 `postcss-selector-parser` (GHSA-rj75-hqrm-r3gf). CI audits `--prod` only, so it
 isn't overridden here. The frontend's scoped override would move `bun.lock` to
 the v3 format, which the Cloudflare Workers Builds image may not be able to read.
-
-When adding an override, document it in a table with these columns:
-
-| Package | Pinned | Advisory | Severity | Parent (why we need it) | Remove when |
-| --- | --- | --- | --- | --- | --- |
 
 ## When to add an override
 
