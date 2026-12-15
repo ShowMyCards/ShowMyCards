@@ -198,7 +198,18 @@ export type {
 export type { ResolveItem, ResolveResult, ResolveResponse } from './types/api';
 
 // Re-export scheduler and dashboard types from API
-export type { ScheduledTaskInfo, DashboardStats } from './types/api';
+export type {
+	ScheduledTaskInfo,
+	DashboardStats,
+	DashboardSummary,
+	DashboardAttention,
+	DashboardDeckItem,
+	DashboardListItem,
+	DashboardTopCard,
+	DashboardTaskHealth,
+	DashboardHealth,
+	DashboardResponse
+} from './types/api';
 
 // Re-export data import/export types
 export type { ExportData, ImportResponse } from './types/api';

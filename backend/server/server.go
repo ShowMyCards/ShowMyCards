@@ -106,7 +106,7 @@ func (s *Server) Close() error {
 
 func (s *Server) setupRoutes() {
 	HealthRoutes(s.app, s.db.DB, version.Version)
-	DashboardRoutes(s.app, s.db.DB)
+	DashboardRoutes(s.app, s.db.DB, s.settingsService)
 	StorageRoutes(s.app, s.db.DB)
 	SortingRulesRoutes(s.app, s.db.DB)
 	InventoryRoutes(s.app, s.db.DB)
