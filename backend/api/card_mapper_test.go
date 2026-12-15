@@ -149,6 +149,23 @@ func TestCardPrices_IsEmpty(t *testing.T) {
 	}
 }
 
+// addPrintLookupColumns adds the generated columns that
+// models.GetEnglishPricesByPrint queries (set_code, collector_number, lang).
+// AutoMigrate does not create them; they mirror the migration in
+// database/client.go.
+func addPrintLookupColumns(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	for _, stmt := range []string{
+		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
+		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
+		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatalf("failed to add generated column: %v", err)
+		}
+	}
+}
+
 // setupBackfillTestDB builds a cards table with the generated columns the
 // English-price fallback relies on, mirroring the production migration.
 func setupBackfillTestDB(t *testing.T) *gorm.DB {
@@ -160,15 +177,7 @@ func setupBackfillTestDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(&models.Card{}); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
-	for _, stmt := range []string{
-		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
-	} {
-		if err := db.Exec(stmt).Error; err != nil {
-			t.Fatalf("failed to add generated column: %v", err)
-		}
-	}
+	addPrintLookupColumns(t, db)
 	return db
 }
 

@@ -11,6 +11,7 @@
 		PageHeader,
 		StatsCard,
 		EmptyState,
+		Notification,
 		Pagination,
 		ViewToggle,
 		CardFilter,
@@ -19,6 +20,7 @@
 		getCardTreatmentName,
 		getDisplayName,
 		notifications,
+		searchApi,
 		usePersistedViewMode,
 		SCRYFALL_LANGUAGES,
 		type EnhancedCardResult,
@@ -59,6 +61,11 @@
 	const PAGE_SIZE = 24;
 	let currentPage = $state(1);
 
+	// Scryfall pages (175 cards each) loaded so far via "Load more".
+	let loadedScryfallPage = $state(1);
+	let hasMore = $state(false);
+	let loadingMore = $state(false);
+
 	function handleSearchChange(text: string) {
 		filterText = text;
 		currentPage = 1;
@@ -77,6 +84,9 @@
 		const lang = data.lang;
 		untrack(() => {
 			cards = search?.data?.data ?? [];
+			loadedScryfallPage = search?.data?.page ?? 1;
+			hasMore = search?.data?.has_more ?? false;
+			loadingMore = false;
 			removedCardIds.clear();
 			currentPage = 1;
 			queryText = search?.query ?? '';
@@ -84,6 +94,41 @@
 			selectedLang = lang ?? data.defaultLanguage;
 		});
 	});
+
+	/**
+	 * Fetch the next Scryfall page for the current search and append it.
+	 * One request per click keeps us well inside Scryfall's rate limit; the
+	 * backend re-applies the default search and language, so we send the
+	 * user's original query.
+	 */
+	async function loadMore() {
+		const search = data.search;
+		if (!search?.query || !hasMore || loadingMore) return;
+
+		loadingMore = true;
+		try {
+			const next = await searchApi.cards({
+				q: search.query,
+				page: loadedScryfallPage + 1,
+				lang: data.lang
+			});
+			// A new search replaced this one while the request was in flight.
+			if (data.search !== search) return;
+
+			const seen = new Set(cards.map((c) => c.id));
+			cards = [...cards, ...next.data.filter((c) => !seen.has(c.id))];
+			loadedScryfallPage = next.page;
+			hasMore = next.has_more;
+		} catch (error) {
+			if (data.search === search) {
+				notifications.error(
+					`Failed to load more results: ${error instanceof Error ? error.message : 'unknown error'}`
+				);
+			}
+		} finally {
+			if (data.search === search) loadingMore = false;
+		}
+	}
 
 	// Fetch suggestions when search returns no results
 	$effect(() => {
@@ -141,7 +186,10 @@
 	}> = {
 		capture: () => ({ currentPage, filterText, collectionFilter }),
 		restore: (value) => {
-			({ currentPage, filterText, collectionFilter } = value);
+			({ filterText, collectionFilter } = value);
+			// Pages fetched with "Load more" aren't restored, so the saved page
+			// may no longer exist.
+			currentPage = Math.min(value.currentPage, totalFilteredPages);
 		}
 	};
 
@@ -181,6 +229,7 @@
 
 	// Filtered and paginated cards
 	const filteredCards = $derived(filterCards(cards));
+	const isFiltering = $derived(filterText.trim() !== '' || collectionFilter !== 'all');
 	const totalFilteredPages = $derived(Math.ceil(filteredCards.length / PAGE_SIZE) || 1);
 	const paginatedCards = $derived(
 		filteredCards.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
@@ -259,17 +308,30 @@
 	</div>
 
 	{#if data.search?.data}
+		{#if data.search.data.warnings?.length}
+			<!-- Scryfall ignored part of the query (e.g. an impossible c:wc). -->
+			<Notification type="warning">
+				<ul>
+					{#each data.search.data.warnings as warning (warning)}
+						<li>{warning}</li>
+					{/each}
+				</ul>
+			</Notification>
+		{/if}
+
 		<StatsCard
 			stats={[
 				{
 					title: 'Results Found',
 					value: data.search.data.total_cards || 0,
-					description: data.search.data.has_more ? 'Showing first page' : 'All results shown'
+					description: hasMore ? `${cards.length} loaded` : 'All results loaded'
 				},
 				{
 					title: 'Displaying',
-					value: filteredCards.length,
-					description: filterText ? 'Matching filter' : 'Cards on this page'
+					value: paginatedCards.length,
+					description: isFiltering
+						? `Cards on this page (${filteredCards.length} match filters)`
+						: 'Cards on this page'
 				}
 			]}
 			class="mb-6 w-full" />
@@ -329,13 +391,16 @@
 				</div>
 				<ViewToggle viewMode={view.viewMode} onViewModeChange={view.setViewMode} />
 			</div>
-			{#if filterText || totalFilteredPages > 1}
+			{#if isFiltering || totalFilteredPages > 1}
 				<div class="text-sm opacity-70">
-					{#if filterText}
-						Showing {filteredCards.length} of {cards.length} cards
+					{#if isFiltering}
+						Showing {filteredCards.length} of {cards.length} loaded cards
 					{/if}
 					{#if totalFilteredPages > 1}
 						(page {currentPage} of {totalFilteredPages})
+					{/if}
+					{#if isFiltering && hasMore}
+						— filters only apply to loaded results
 					{/if}
 				</div>
 			{/if}
@@ -448,6 +513,22 @@
 					</div>
 				</div>
 			{/if}
+		{/if}
+
+		{#if hasMore && cards.length > 0}
+			<div class="mt-6 flex flex-col items-center gap-2">
+				<button type="button" class="btn btn-outline" disabled={loadingMore} onclick={loadMore}>
+					{#if loadingMore}
+						<span class="loading loading-spinner loading-sm"></span>
+						Loading…
+					{:else}
+						Load more results
+					{/if}
+				</button>
+				<p class="text-sm opacity-70">
+					{cards.length} of {data.search.data.total_cards} results loaded
+				</p>
+			</div>
 		{/if}
 	{/if}
 </div>

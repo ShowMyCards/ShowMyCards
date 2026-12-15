@@ -124,13 +124,19 @@ func (p *printingsCardSource) Autocomplete(context.Context, string) ([]string, e
 	return nil, nil
 }
 
+func (p *printingsCardSource) FuzzyName(context.Context, string) (string, error) {
+	return "", errors.New("not implemented")
+}
+
 type printingsTestSetup struct {
 	app  *fiber.App
 	db   *gorm.DB
 	boxA models.StorageLocation
 }
 
-func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *services.SettingsService) {
+// newCardTestDB opens an in-memory SQLite database with the tables the search
+// handlers touch, including the generated card columns.
+func newCardTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -146,15 +152,13 @@ func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *
 	); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
-	for _, stmt := range []string{
-		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
-	} {
-		if err := db.Exec(stmt).Error; err != nil {
-			t.Fatalf("failed to add generated column: %v", err)
-		}
-	}
+	addPrintLookupColumns(t, db)
+	return db
+}
+
+func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *services.SettingsService) {
+	t.Helper()
+	db := newCardTestDB(t)
 
 	boxA := models.StorageLocation{Name: "Box A", StorageType: models.Box}
 	if err := db.Create(&boxA).Error; err != nil {

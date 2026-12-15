@@ -3,11 +3,13 @@ package services
 import (
 	"backend/models"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	scryfall "github.com/BlueMonday/go-scryfall"
@@ -284,5 +286,297 @@ func TestSetDataService_DownloadAndImport_RollsBackOnSaveError(t *testing.T) {
 	}
 	if status != "failed" {
 		t.Errorf("set_data_update_last_status = %q, want %q", status, "failed")
+	}
+}
+
+func TestSetDataService_DownloadAndImport_IconCacheInvalidation(t *testing.T) {
+	tests := []struct {
+		name           string
+		existing       []models.Set
+		seededIcons    map[string]string // filename -> content
+		serverIcons    map[string]string // URL path -> SVG body
+		incoming       func(baseURL string) []scryfall.Set
+		wantFiles      map[string]string // filename -> expected content
+		wantRequests   map[string]int    // URL path -> expected request count
+		wantDownloaded int
+		wantSkipped    int
+	}{
+		{
+			name: "code reassigned to a new set redownloads icon",
+			existing: []models.Set{
+				{ScryfallID: "id-old", Code: "punk", Name: "Black Lotus Unknown Planechase", IconFilename: "punk.svg"},
+			},
+			seededIcons: map[string]string{
+				"punk.svg": "<svg>old-punk</svg>",
+			},
+			serverIcons: map[string]string{
+				"/punk.svg": "<svg>new-punk</svg>",
+				"/ounk.svg": "<svg>ounk</svg>",
+			},
+			incoming: func(baseURL string) []scryfall.Set {
+				return []scryfall.Set{
+					{ID: "id-new", Code: "punk", Name: "Prismatic Pride", IconSVGURI: baseURL + "/punk.svg"},
+					{ID: "id-old", Code: "ounk", Name: "Black Lotus Unknown Planechase", IconSVGURI: baseURL + "/ounk.svg"},
+				}
+			},
+			wantFiles: map[string]string{
+				"punk.svg": "<svg>new-punk</svg>",
+				"ounk.svg": "<svg>ounk</svg>",
+			},
+			wantRequests: map[string]int{
+				"/punk.svg": 1,
+				"/ounk.svg": 1,
+			},
+			wantDownloaded: 2,
+			wantSkipped:    0,
+		},
+		{
+			name: "two sets swap codes redownloads both icons",
+			existing: []models.Set{
+				{ScryfallID: "id-a", Code: "aaa", Name: "Set A", IconFilename: "aaa.svg"},
+				{ScryfallID: "id-b", Code: "bbb", Name: "Set B", IconFilename: "bbb.svg"},
+			},
+			seededIcons: map[string]string{
+				"aaa.svg": "<svg>old-a</svg>",
+				"bbb.svg": "<svg>old-b</svg>",
+			},
+			serverIcons: map[string]string{
+				"/bbb-for-a.svg": "<svg>new-a</svg>",
+				"/aaa-for-b.svg": "<svg>new-b</svg>",
+			},
+			incoming: func(baseURL string) []scryfall.Set {
+				return []scryfall.Set{
+					{ID: "id-a", Code: "bbb", Name: "Set A", IconSVGURI: baseURL + "/bbb-for-a.svg"},
+					{ID: "id-b", Code: "aaa", Name: "Set B", IconSVGURI: baseURL + "/aaa-for-b.svg"},
+				}
+			},
+			wantFiles: map[string]string{
+				"bbb.svg": "<svg>new-a</svg>",
+				"aaa.svg": "<svg>new-b</svg>",
+			},
+			wantRequests: map[string]int{
+				"/bbb-for-a.svg": 1,
+				"/aaa-for-b.svg": 1,
+			},
+			wantDownloaded: 2,
+			wantSkipped:    0,
+		},
+		{
+			name: "unchanged code uses cached icon without downloading again",
+			existing: []models.Set{
+				{ScryfallID: "id-1", Code: "lea", Name: "Limited Edition Alpha", IconFilename: "lea.svg"},
+			},
+			seededIcons: map[string]string{
+				"lea.svg": "<svg>cached-lea</svg>",
+			},
+			serverIcons: map[string]string{
+				"/lea.svg": "<svg>fresh-lea</svg>",
+			},
+			incoming: func(baseURL string) []scryfall.Set {
+				return []scryfall.Set{
+					{ID: "id-1", Code: "lea", Name: "Limited Edition Alpha", IconSVGURI: baseURL + "/lea.svg"},
+				}
+			},
+			wantFiles: map[string]string{
+				"lea.svg": "<svg>cached-lea</svg>",
+			},
+			wantRequests:   map[string]int{},
+			wantDownloaded: 0,
+			wantSkipped:    1,
+		},
+		{
+			name: "previously pruned set code reused later redownloads stale icon",
+			existing: []models.Set{
+				{ScryfallID: "id-keep", Code: "lea", Name: "Limited Edition Alpha", IconFilename: "lea.svg"},
+			},
+			seededIcons: map[string]string{
+				"lea.svg": "<svg>cached-lea</svg>",
+				"om2.svg": "<svg>stale-om2</svg>",
+			},
+			serverIcons: map[string]string{
+				"/lea.svg": "<svg>fresh-lea</svg>",
+				"/om2.svg": "<svg>new-om2</svg>",
+			},
+			incoming: func(baseURL string) []scryfall.Set {
+				return []scryfall.Set{
+					{ID: "id-keep", Code: "lea", Name: "Limited Edition Alpha", IconSVGURI: baseURL + "/lea.svg"},
+					{ID: "id-new", Code: "om2", Name: "Through the Omenpaths 2", IconSVGURI: baseURL + "/om2.svg"},
+				}
+			},
+			wantFiles: map[string]string{
+				"lea.svg": "<svg>cached-lea</svg>",
+				"om2.svg": "<svg>new-om2</svg>",
+			},
+			wantRequests: map[string]int{
+				"/om2.svg": 1,
+			},
+			wantDownloaded: 1,
+			wantSkipped:    1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			requests := make(map[string]int)
+
+			iconServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				requests[r.URL.Path]++
+				mu.Unlock()
+
+				body, ok := tc.serverIcons[r.URL.Path]
+				if !ok {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "image/svg+xml")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer iconServer.Close()
+
+			lister := &stubSetLister{sets: tc.incoming(iconServer.URL)}
+			service, _, _, db, dataDir := setupSetDataServiceTest(t, lister)
+
+			if err := db.Create(&tc.existing).Error; err != nil {
+				t.Fatalf("seed existing sets: %v", err)
+			}
+
+			iconDir := filepath.Join(dataDir, "set-icons")
+			if err := os.MkdirAll(iconDir, 0755); err != nil {
+				t.Fatalf("create icon dir: %v", err)
+			}
+			for filename, content := range tc.seededIcons {
+				if err := os.WriteFile(filepath.Join(iconDir, filename), []byte(content), 0644); err != nil {
+					t.Fatalf("seed icon %s: %v", filename, err)
+				}
+			}
+
+			job, err := runSetImport(t, service)
+			if err != nil {
+				t.Fatalf("DownloadAndImport failed: %v", err)
+			}
+			if job.Status != models.JobStatusCompleted {
+				t.Errorf("job status = %q, want %q", job.Status, models.JobStatusCompleted)
+			}
+
+			var meta SetJobMetadata
+			if err := json.Unmarshal([]byte(job.Metadata), &meta); err != nil {
+				t.Fatalf("unmarshal job metadata: %v", err)
+			}
+			if meta.IconsDownloaded != tc.wantDownloaded {
+				t.Errorf("IconsDownloaded = %d, want %d", meta.IconsDownloaded, tc.wantDownloaded)
+			}
+			if meta.IconsSkipped != tc.wantSkipped {
+				t.Errorf("IconsSkipped = %d, want %d", meta.IconsSkipped, tc.wantSkipped)
+			}
+
+			for filename, wantContent := range tc.wantFiles {
+				gotBytes, err := os.ReadFile(filepath.Join(iconDir, filename))
+				if err != nil {
+					t.Fatalf("read icon %s: %v", filename, err)
+				}
+				if string(gotBytes) != wantContent {
+					t.Errorf("icon %s = %q, want %q", filename, string(gotBytes), wantContent)
+				}
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			if len(requests) != len(tc.wantRequests) {
+				t.Errorf("requests = %v, want %v", requests, tc.wantRequests)
+			}
+			for path, wantCount := range tc.wantRequests {
+				if requests[path] != wantCount {
+					t.Errorf("requests[%q] = %d, want %d", path, requests[path], wantCount)
+				}
+			}
+		})
+	}
+}
+
+func TestSetDataService_DownloadAndImport_ReassignedCodeDownloadFailureRemovesStaleIcon(t *testing.T) {
+	var mu sync.Mutex
+	failDownload := true
+
+	iconServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		shouldFail := failDownload
+		mu.Unlock()
+
+		if shouldFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml")
+		_, _ = w.Write([]byte("<svg>new-punk</svg>"))
+	}))
+	defer iconServer.Close()
+
+	lister := &stubSetLister{
+		sets: []scryfall.Set{
+			{ID: "id-new", Code: "punk", Name: "Prismatic Pride", IconSVGURI: iconServer.URL + "/punk.svg"},
+		},
+	}
+	service, _, _, db, dataDir := setupSetDataServiceTest(t, lister)
+
+	if err := db.Create(&models.Set{
+		ScryfallID:   "id-old",
+		Code:         "punk",
+		Name:         "Black Lotus Unknown Planechase",
+		IconFilename: "punk.svg",
+	}).Error; err != nil {
+		t.Fatalf("seed existing set: %v", err)
+	}
+
+	iconPath := filepath.Join(dataDir, "set-icons", "punk.svg")
+	if err := os.MkdirAll(filepath.Dir(iconPath), 0755); err != nil {
+		t.Fatalf("create icon dir: %v", err)
+	}
+	if err := os.WriteFile(iconPath, []byte("<svg>old-punk</svg>"), 0644); err != nil {
+		t.Fatalf("seed stale icon: %v", err)
+	}
+
+	// First import fails to download the new icon; stale file must be removed
+	// so the old set's icon is not served and the next import retries.
+	job, err := runSetImport(t, service)
+	if err != nil {
+		t.Fatalf("first DownloadAndImport failed: %v", err)
+	}
+	if job.Status != models.JobStatusCompleted {
+		t.Errorf("first job status = %q, want %q", job.Status, models.JobStatusCompleted)
+	}
+	if _, err := os.Stat(iconPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("expected stale icon file to be removed on download failure, got err=%v", err)
+	}
+
+	var set models.Set
+	if err := db.First(&set, "scryfall_id = ?", "id-new").Error; err != nil {
+		t.Fatalf("query set after first import: %v", err)
+	}
+	if set.IconFilename != "" {
+		t.Errorf("IconFilename after failed download = %q, want empty", set.IconFilename)
+	}
+
+	// Second import succeeds once the icon server recovers.
+	mu.Lock()
+	failDownload = false
+	mu.Unlock()
+
+	if _, err := runSetImport(t, service); err != nil {
+		t.Fatalf("second DownloadAndImport failed: %v", err)
+	}
+	gotBytes, err := os.ReadFile(iconPath)
+	if err != nil {
+		t.Fatalf("read recovered icon: %v", err)
+	}
+	if string(gotBytes) != "<svg>new-punk</svg>" {
+		t.Errorf("recovered icon = %q, want %q", string(gotBytes), "<svg>new-punk</svg>")
+	}
+	if err := db.First(&set, "scryfall_id = ?", "id-new").Error; err != nil {
+		t.Fatalf("query set after second import: %v", err)
+	}
+	if set.IconFilename != "punk.svg" {
+		t.Errorf("IconFilename after recovery = %q, want %q", set.IconFilename, "punk.svg")
 	}
 }
