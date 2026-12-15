@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/env';
-	import { Notification, PageHeader, notifications } from '#lib';
+	import { Notification, PageHeader } from '#lib';
 	import {
 		DashboardAttentionStrip,
 		DashboardDecksPanel,
@@ -13,15 +12,6 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
-
-	let hasShownLoadError = false;
-	$effect(() => {
-		if (!browser || hasShownLoadError) return;
-		if (data.error) {
-			hasShownLoadError = true;
-			notifications.error(data.error);
-		}
-	});
 
 	const isEmptyCollection = $derived.by(() => {
 		const stats = data.dashboard?.stats;
@@ -43,7 +33,7 @@
 
 	{#if data.dashboard}
 		{#if isEmptyCollection}
-			<DashboardOnboarding />
+			<DashboardOnboarding hasStorage={data.dashboard.stats.total_storage_locations > 0} />
 		{:else}
 			<DashboardKpiStrip stats={data.dashboard.stats} />
 

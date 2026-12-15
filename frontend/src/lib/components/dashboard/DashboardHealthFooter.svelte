@@ -10,6 +10,11 @@
 
 	let { health }: Props = $props();
 
+	/** Daily tasks (backup, incremental card sync) are overdue after two days. */
+	const STALE_SYNC_HOURS = 48;
+	/** The full bulk price update runs less often; overdue after two weeks. */
+	const STALE_PRICE_HOURS = 24 * 14;
+
 	interface HealthItem {
 		label: string;
 		text: string;
@@ -54,7 +59,8 @@
 		if (task.enabled && isOlderThanHours(task.last_run, staleAfterHours)) {
 			return {
 				label,
-				text: rel,
+				// State must be in the text, not only the dot colour.
+				text: `${rel} (overdue)`,
 				dotClass: 'bg-warning',
 				tooltip
 			};
@@ -69,9 +75,9 @@
 	}
 
 	const items = $derived([
-		describeTask('Backup', health.backup, 48),
-		describeTask('Card sync', health.card_sync, 48),
-		describeTask('Prices', health.price_data, 24 * 14)
+		describeTask('Backup', health.backup, STALE_SYNC_HOURS),
+		describeTask('Card sync', health.card_sync, STALE_SYNC_HOURS),
+		describeTask('Prices', health.price_data, STALE_PRICE_HOURS)
 	]);
 </script>
 

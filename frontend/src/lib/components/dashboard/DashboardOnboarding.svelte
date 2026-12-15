@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Archive, Download, Search } from '@lucide/svelte';
+
+	interface Props {
+		/** Storage already exists, so don't prompt the user to set it up. */
+		hasStorage?: boolean;
+	}
+
+	let { hasStorage = false }: Props = $props();
 </script>
 
 <section
@@ -12,12 +19,17 @@
 				Get started with ShowMyCards
 			</h2>
 			<p class="text-sm text-base-content/70">
-				Your collection is empty. Add your first cards or organize your storage boxes and binders to
-				unlock live collection stats, deck tracking, and top card highlights.
+				{#if hasStorage}
+					Your storage is ready. Add your first cards to unlock live collection stats, deck
+					tracking, and top card highlights.
+				{:else}
+					Your collection is empty. Add your first cards or organize your storage boxes and binders
+					to unlock live collection stats, deck tracking, and top card highlights.
+				{/if}
 			</p>
 		</div>
 
-		<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+		<div class="grid grid-cols-1 gap-3 {hasStorage ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
 			<a
 				href={resolve('search')}
 				class="card bg-base-100 border border-base-300 hover:border-primary/50 hover:shadow-sm transition-all">
@@ -44,17 +56,21 @@
 				</div>
 			</a>
 
-			<a
-				href={resolve('storage')}
-				class="card bg-base-100 border border-base-300 hover:border-primary/50 hover:shadow-sm transition-all">
-				<div class="card-body p-4 gap-1.5">
-					<div class="flex items-center gap-2 font-semibold text-sm">
-						<Archive class="w-4 h-4 text-accent" aria-hidden="true" />
-						Set Up Storage
+			{#if !hasStorage}
+				<a
+					href={resolve('storage')}
+					class="card bg-base-100 border border-base-300 hover:border-primary/50 hover:shadow-sm transition-all">
+					<div class="card-body p-4 gap-1.5">
+						<div class="flex items-center gap-2 font-semibold text-sm">
+							<Archive class="w-4 h-4 text-accent" aria-hidden="true" />
+							Set Up Storage
+						</div>
+						<p class="text-xs text-base-content/70">
+							Create boxes and binders to keep cards sorted
+						</p>
 					</div>
-					<p class="text-xs text-base-content/70">Create boxes and binders to keep cards sorted</p>
-				</div>
-			</a>
+				</a>
+			{/if}
 		</div>
 	</div>
 </section>

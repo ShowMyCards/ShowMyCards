@@ -1,7 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { formatCurrencyValue, formatRelativeAge, isOlderThanHours } from './format';
+import { afterEach, describe, expect, it } from 'vitest';
+import { currency } from '#lib/stores/currency.svelte.ts';
+import { formatCurrencyValue, formatRelativeAge, isOlderThanHours, pickByCurrency } from './format';
 
 describe('dashboard format helpers', () => {
+	afterEach(() => {
+		currency.set('usd');
+	});
+
+	it('picks the value for the active currency', () => {
+		currency.set('usd');
+		expect(pickByCurrency(1, 2)).toBe(1);
+		currency.set('eur');
+		expect(pickByCurrency(1, 2)).toBe(2);
+	});
+
 	it('formats currency values with two decimal places and separators', () => {
 		expect(formatCurrencyValue(0, '$')).toBe('$0.00');
 		expect(formatCurrencyValue(1234.5, '€')).toBe('€1,234.50');

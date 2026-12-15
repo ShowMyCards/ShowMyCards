@@ -1,9 +1,20 @@
 import { page } from 'vitest/browser';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+	type MockInstance
+} from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import Page from './+page.svelte';
 import type { PageData } from './$types';
-import type { DashboardResponse } from '#lib';
+import { notifications, type DashboardResponse } from '#lib';
 import { currency } from '#lib/stores/currency.svelte.ts';
 
 function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardResponse {
@@ -117,11 +128,62 @@ function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardRes
 	};
 }
 
+function makeEmptyDashboard(): DashboardResponse {
+	return {
+		stats: {
+			total_inventory_cards: 0,
+			unique_cards: 0,
+			total_collection_value: 0,
+			total_collection_value_eur: 0,
+			total_storage_locations: 0,
+			total_decks: 0,
+			ready_decks: 0,
+			total_deck_shortfall: 0,
+			total_lists: 0,
+			total_list_cards_wanted: 0,
+			total_list_cards_collected: 0,
+			lists_completion_percentage: 0,
+			total_remaining_lists_value: 0,
+			total_remaining_lists_value_eur: 0
+		},
+		attention: { unassigned_cards: 0, shared_decks_count: 0, backup_failed: false },
+		decks: [],
+		lists: [],
+		top_cards_usd: [],
+		top_cards_eur: [],
+		health: {
+			backup: { enabled: true, last_status: '' },
+			card_sync: { enabled: true, last_status: '' },
+			price_data: { enabled: true, last_status: '' }
+		}
+	};
+}
+
 function makePageData(dashboard: DashboardResponse): PageData {
 	return { dashboard };
 }
 
 describe('/+page.svelte', () => {
+	// SetIcon fetches set icons over HTTP; with no backend running the dev proxy
+	// answers 500 and logs noise. Answer set-icon requests with 404 and let
+	// everything else through. Installed for the whole suite (not per test)
+	// because resetting the currency in afterEach re-renders the still-mounted
+	// page, which can mount new SetIcons after a per-test stub is removed.
+	let fetchSpy: MockInstance<typeof fetch>;
+	beforeAll(() => {
+		const realFetch = globalThis.fetch;
+		fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.includes('/api/sets/')) {
+				return Promise.resolve(new Response('', { status: 404 }));
+			}
+			return realFetch(input, init);
+		});
+	});
+	afterAll(() => {
+		fetchSpy.mockRestore();
+	});
+
 	beforeEach(() => {
 		currency.set('usd');
 	});
@@ -255,34 +317,7 @@ describe('/+page.svelte', () => {
 	});
 
 	it('shows the onboarding card when the collection, decks, and lists are all empty', async () => {
-		const empty: DashboardResponse = {
-			stats: {
-				total_inventory_cards: 0,
-				unique_cards: 0,
-				total_collection_value: 0,
-				total_collection_value_eur: 0,
-				total_storage_locations: 0,
-				total_decks: 0,
-				ready_decks: 0,
-				total_deck_shortfall: 0,
-				total_lists: 0,
-				total_list_cards_wanted: 0,
-				total_list_cards_collected: 0,
-				lists_completion_percentage: 0,
-				total_remaining_lists_value: 0,
-				total_remaining_lists_value_eur: 0
-			},
-			attention: { unassigned_cards: 0, shared_decks_count: 0, backup_failed: false },
-			decks: [],
-			lists: [],
-			top_cards_usd: [],
-			top_cards_eur: [],
-			health: {
-				backup: { enabled: true, last_status: '' },
-				card_sync: { enabled: true, last_status: '' },
-				price_data: { enabled: true, last_status: '' }
-			}
-		};
+		const empty = makeEmptyDashboard();
 
 		await render(Page, { data: makePageData(empty) });
 
@@ -295,11 +330,47 @@ describe('/+page.svelte', () => {
 		await expect.element(page.getByText('Backup:')).toBeVisible();
 	});
 
-	it('shows load error without masquerading as an empty collection', async () => {
+	it('drops the storage prompt from onboarding when storage already exists', async () => {
+		const dash = makeEmptyDashboard();
+		dash.stats.total_storage_locations = 2;
+
+		await render(Page, { data: makePageData(dash) });
+
+		await expect.element(page.getByText(/Your storage is ready/)).toBeVisible();
+		await expect.element(page.getByRole('link', { name: /Search Cards/ })).toBeVisible();
+		expect(page.getByRole('link', { name: /Set Up Storage/ }).elements()).toHaveLength(0);
+	});
+
+	it('marks an enabled task past its threshold as overdue in text, not just colour', async () => {
+		const threeDaysAgo = new Date(Date.now() - 3 * 24 * 3_600_000).toISOString();
+		const dash = makeDashboard();
+		dash.health.backup = { enabled: true, last_run: threeDaysAgo, last_status: 'success' };
+
+		await render(Page, { data: makePageData(dash) });
+
+		await expect.element(page.getByText('3d ago (overdue)')).toBeVisible();
+	});
+
+	it('treats top-card thumbnails as decorative so the name is announced once', async () => {
+		await render(Page, { data: makePageData(makeDashboard()) });
+
+		const link = page.getByRole('link', { name: /Sheoldred, the Apocalypse/ });
+		await expect.element(link).toBeVisible();
+		const imgs = link.element().querySelectorAll('img');
+		expect(imgs.length).toBeGreaterThan(0);
+		for (const img of imgs) {
+			expect(img.getAttribute('alt')).toBe('');
+		}
+	});
+
+	it('shows load error inline once, without masquerading as an empty collection', async () => {
+		const errorSpy = vi.spyOn(notifications, 'error');
+		onTestFinished(() => errorSpy.mockRestore());
 		const errorData: PageData = { dashboard: null, error: 'Failed to fetch dashboard data' };
 		await render(Page, { data: errorData });
 
 		await expect.element(page.getByText('Failed to fetch dashboard data')).toBeVisible();
+		expect(errorSpy).not.toHaveBeenCalled();
 		expect(
 			page.getByRole('heading', { name: 'Get started with ShowMyCards' }).elements()
 		).toHaveLength(0);

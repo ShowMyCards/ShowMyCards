@@ -1,3 +1,13 @@
+import { currency } from '#lib/stores/currency.svelte.ts';
+
+/**
+ * Choose the value for the active display currency. Reads reactive state, so
+ * call it inside `$derived` or the template to stay reactive.
+ */
+export function pickByCurrency<T>(usd: T, eur: T): T {
+	return currency.current === 'eur' ? eur : usd;
+}
+
 /** Format a numeric currency value with the given symbol (e.g. "$1,234.56"). */
 export function formatCurrencyValue(value: number, symbol: string): string {
 	return `${symbol}${value.toLocaleString('en-US', {

@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { currency, type DashboardSummary } from '#lib';
 	import { ArrowRight } from '@lucide/svelte';
-	import { formatCurrencyValue } from './format';
+	import { formatCurrencyValue, pickByCurrency } from './format';
 
 	interface Props {
 		stats: DashboardSummary;
@@ -11,12 +11,10 @@
 	let { stats }: Props = $props();
 
 	const collectionValue = $derived(
-		currency.current === 'eur' ? stats.total_collection_value_eur : stats.total_collection_value
+		pickByCurrency(stats.total_collection_value, stats.total_collection_value_eur)
 	);
 	const remainingListsValue = $derived(
-		currency.current === 'eur'
-			? stats.total_remaining_lists_value_eur
-			: stats.total_remaining_lists_value
+		pickByCurrency(stats.total_remaining_lists_value, stats.total_remaining_lists_value_eur)
 	);
 
 	const storageSubtitle = $derived(
