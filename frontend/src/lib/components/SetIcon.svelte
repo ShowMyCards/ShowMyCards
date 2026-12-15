@@ -29,7 +29,9 @@
 		document.body.appendChild(svg);
 	}
 
-	const DANGEROUS_SVG_ELEMENTS = ['script', 'foreignobject', 'iframe', 'object', 'embed'];
+	// Compared against lowercased localName: selectors are case-sensitive in
+	// XML documents, so querySelectorAll('foreignobject') never matches.
+	const DANGEROUS_SVG_ELEMENTS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed']);
 	const EVENT_ATTR_PATTERN = /^on/i;
 
 	function sanitizeSvg(raw: string): string | null {
@@ -40,25 +42,29 @@
 			const parserError = doc.querySelector('parsererror');
 			if (parserError) return null;
 
-			for (const tag of DANGEROUS_SVG_ELEMENTS) {
-				for (const el of doc.querySelectorAll(tag)) {
+			for (const el of [...doc.querySelectorAll('*')]) {
+				if (DANGEROUS_SVG_ELEMENTS.has(el.localName.toLowerCase())) {
 					el.remove();
 				}
 			}
 
 			for (const el of doc.querySelectorAll('*')) {
 				for (const attr of [...el.attributes]) {
-					if (EVENT_ATTR_PATTERN.test(attr.name) || attr.name === 'href') {
-						if (attr.name === 'href' && el.tagName !== 'use') {
-							el.removeAttribute(attr.name);
-						} else if (attr.name !== 'href') {
-							el.removeAttribute(attr.name);
-						}
+					if (EVENT_ATTR_PATTERN.test(attr.localName)) {
+						el.removeAttributeNode(attr);
+						continue;
+					}
+					// localName covers both `href` and namespaced `xlink:href`.
+					// Only same-document <use> references (#id) are kept.
+					if (attr.localName === 'href') {
+						const isLocalUseRef = el.localName === 'use' && attr.value.trim().startsWith('#');
+						if (!isLocalUseRef) el.removeAttributeNode(attr);
 					}
 				}
 			}
 
 			const svgEl = doc.documentElement;
+			if (svgEl?.localName !== 'svg') return null;
 			return svgEl.outerHTML;
 		} catch {
 			return null;
@@ -77,7 +83,10 @@
 		isFoil?: boolean;
 	}
 
-	let { setCode = '', setName = '', rarity = 'common', isFoil = false }: Props = $props();
+	let { setCode = '', setName, rarity = 'common', isFoil = false }: Props = $props();
+
+	// Never leave role="img" without an accessible name.
+	const label = $derived(setName || setCode.toUpperCase());
 
 	let svgContent = $state<string | null>(null);
 
@@ -134,9 +143,9 @@
 	class:rarity-uncommon={rarity === 'uncommon'}
 	class:rarity-rare={rarity === 'rare'}
 	class:rarity-mythic={rarity === 'mythic'}
-	title={`${setName} (${isFoil ? 'Foil' : 'Non-foil'} ${rarity})`}
+	title={`${label} (${isFoil ? 'Foil' : 'Non-foil'} ${rarity})`}
 	role="img"
-	aria-label={setName}>
+	aria-label={label}>
 	{#if svgContent}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG content is sanitized by sanitizeSvg() -->
 		{@html svgContent}
