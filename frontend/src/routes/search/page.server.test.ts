@@ -11,7 +11,13 @@ function jsonResponse(body: unknown, status = 200, statusText = ''): Response {
 	});
 }
 
-const searchBody = { data: [{ id: 'card-1' }], page: 1, total_cards: 1, has_more: false };
+const searchBody = {
+	data: [{ id: 'card-1' }],
+	page: 1,
+	total_cards: 1,
+	has_more: false,
+	warnings: []
+};
 
 /**
  * Route fetches by backend path. Storage and settings always succeed; the
@@ -89,6 +95,47 @@ describe('/search load', () => {
 		const result = await runLoad(fetchMock, '?q=bolt');
 
 		expect(result.search).toEqual({ query: 'bolt', error: 'Search failed: Bad Gateway' });
+	});
+
+	it("uses Scryfall's warnings as the error message when the query is rejected", async () => {
+		const fetchMock = backend(() =>
+			Promise.resolve(
+				jsonResponse(
+					{
+						error: 'failed to search cards',
+						code: 'bad_request',
+						warnings: ['Invalid expression “c:wc” was ignored.']
+					},
+					400,
+					'Bad Request'
+				)
+			)
+		);
+		const result = await runLoad(fetchMock, '?q=c:wc');
+
+		expect(result.search).toEqual({
+			query: 'c:wc',
+			error: 'Search failed: Invalid expression “c:wc” was ignored.'
+		});
+	});
+
+	it('falls back to the status text when the error body is not JSON', async () => {
+		const fetchMock = backend(() =>
+			Promise.resolve(
+				new Response('upstream down', { status: 503, statusText: 'Service Unavailable' })
+			)
+		);
+		const result = await runLoad(fetchMock, '?q=bolt');
+
+		expect(result.search).toEqual({ query: 'bolt', error: 'Search failed: Service Unavailable' });
+	});
+
+	it('passes an empty result through as data, not an error', async () => {
+		const empty = { data: [], page: 1, total_cards: 0, has_more: false, warnings: [] };
+		const fetchMock = backend(() => Promise.resolve(jsonResponse(empty)));
+		const result = await runLoad(fetchMock, '?q=lightnig+bolt');
+
+		expect(result.search).toEqual({ query: 'lightnig bolt', data: empty });
 	});
 
 	it('returns an error result when the request throws', async () => {

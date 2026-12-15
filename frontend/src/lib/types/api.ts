@@ -793,7 +793,9 @@ export interface SchedulerHandler {}
 export interface SearchHandler {}
 /**
  * SearchResponse wraps search results with pagination metadata. Each result
- * carries its inventory data and per-Oracle deck availability.
+ * carries its inventory data and per-Oracle deck availability. Warnings holds
+ * Scryfall's non-fatal notes about the query (e.g. an invalid clause it
+ * ignored) and is always present, possibly empty.
  * tygo:export
  */
 export interface SearchResponse {
@@ -801,6 +803,7 @@ export interface SearchResponse {
 	page: number /* int */;
 	total_cards: number /* int */;
 	has_more: boolean;
+	warnings: string[];
 }
 /**
  * CardPrices represents card pricing information
