@@ -30,6 +30,7 @@ import (
 	"backend/models"
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -64,15 +65,69 @@ func Check(items []models.DeckItem, cards map[string]scryfall.Card) []Result {
 	d := newDeck(items, cards)
 	results := make([]Result, len(formats))
 	for i, f := range formats {
-		reasons := d.check(f)
-		results[i] = Result{
-			Format:  f.key,
-			Name:    f.name,
-			Legal:   len(reasons) == 0,
-			Reasons: reasons,
-		}
+		results[i] = d.checkFormat(f)
 	}
 	return results
+}
+
+// CheckWithResolver evaluates the deck like Check, but calls resolve (which
+// must be non-nil) at most once with the sorted, distinct Oracle IDs that
+// appear in any failing reason. This lets callers supply cheap Oracle-level
+// card data for rules evaluation and only resolve preferred/localized printings
+// for cards that are actually named. Any Oracle ID absent from the returned map
+// keeps its original entry from cards.
+func CheckWithResolver(
+	items []models.DeckItem,
+	cards map[string]scryfall.Card,
+	resolve func(oracleIDs []string) (map[string]scryfall.Card, error),
+) ([]Result, error) {
+	d := newDeck(items, cards)
+	results := make([]Result, len(formats))
+	namedByFormat := make([]map[string]bool, len(formats))
+	allNamed := make(map[string]bool)
+
+	for i, f := range formats {
+		named := make(map[string]bool)
+		d.named = named
+		results[i] = d.checkFormat(f)
+		if len(named) > 0 {
+			namedByFormat[i] = named
+			maps.Copy(allNamed, named)
+		}
+	}
+	if len(allNamed) == 0 {
+		return results, nil
+	}
+
+	resolved, err := resolve(slices.Sorted(maps.Keys(allNamed)))
+	if err != nil {
+		return nil, fmt.Errorf("resolving named cards: %w", err)
+	}
+	if len(resolved) == 0 {
+		return results, nil
+	}
+
+	merged := make(map[string]scryfall.Card, len(cards))
+	maps.Copy(merged, cards)
+	maps.Copy(merged, resolved)
+	d.cards = merged
+	d.named = nil
+
+	for i, f := range formats {
+		if hasAny(namedByFormat[i], resolved) {
+			results[i] = d.checkFormat(f)
+		}
+	}
+	return results, nil
+}
+
+func hasAny(ids map[string]bool, cards map[string]scryfall.Card) bool {
+	for id := range ids {
+		if _, ok := cards[id]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // zoneCounts maps Oracle ID to the number of copies in a zone, summed over
@@ -90,7 +145,8 @@ func (z zoneCounts) total() int {
 type deck struct {
 	cards               map[string]scryfall.Card
 	main, side, command zoneCounts
-	missing             int // distinct Oracle IDs without card data
+	missing             int             // distinct Oracle IDs without card data
+	named               map[string]bool // Oracle IDs referenced in a failing reason
 }
 
 func newDeck(items []models.DeckItem, cards map[string]scryfall.Card) deck {
@@ -119,6 +175,26 @@ func newDeck(items []models.DeckItem, cards map[string]scryfall.Card) deck {
 	}
 	d.missing = len(missing)
 	return d
+}
+
+func (d deck) checkFormat(f format) Result {
+	r := d.check(f)
+	return Result{
+		Format:  f.key,
+		Name:    f.name,
+		Legal:   len(r) == 0,
+		Reasons: r,
+	}
+}
+
+// reportName returns the card's displayed name and records oracleID in d.named
+// (when tracking is active) so CheckWithResolver knows which cards appear in
+// failing reasons.
+func (d deck) reportName(oracleID string, c scryfall.Card) string {
+	if d.named != nil {
+		d.named[oracleID] = true
+	}
+	return displayName(c)
 }
 
 // reasons collects the violations found for one format.
@@ -158,9 +234,9 @@ func (d deck) checkCardLegality(f format, r *reasons) {
 			switch f.legality(c.Legalities) {
 			case scryfall.LegalityLegal, scryfall.LegalityRestricted:
 			case scryfall.LegalityBanned:
-				banned = append(banned, displayName(c))
+				banned = append(banned, d.reportName(oracleID, c))
 			default: // not_legal, or no data for this format
-				notLegal = append(notLegal, displayName(c))
+				notLegal = append(notLegal, d.reportName(oracleID, c))
 			}
 		}
 	}
@@ -220,7 +296,7 @@ func (d deck) checkCommandZone(r *reasons) (identity map[scryfall.Color]bool, ok
 	var invalid []string
 	for _, c := range leaders {
 		if !canLead(c) {
-			invalid = append(invalid, displayName(c))
+			invalid = append(invalid, d.reportName(c.OracleID, c))
 		}
 	}
 	if len(invalid) > 0 {
@@ -228,7 +304,7 @@ func (d deck) checkCommandZone(r *reasons) (identity map[scryfall.Color]bool, ok
 		return nil, false
 	}
 	if len(leaders) == 2 && (leaders[0].OracleID == leaders[1].OracleID || !validPair(leaders[0], leaders[1])) {
-		r.add("Not a valid commander pair: %s + %s", displayName(leaders[0]), displayName(leaders[1]))
+		r.add("Not a valid commander pair: %s + %s", d.reportName(leaders[0].OracleID, leaders[0]), d.reportName(leaders[1].OracleID, leaders[1]))
 		return nil, false
 	}
 	return identityOf(leaders), true
@@ -301,12 +377,12 @@ func (d deck) checkCopies(f format, r *reasons, defaultLimit int, zones ...zoneC
 		}
 		if f.legality(c.Legalities) == scryfall.LegalityRestricted {
 			if n > 1 {
-				restricted = append(restricted, fmt.Sprintf("%s (%d)", displayName(c), n))
+				restricted = append(restricted, fmt.Sprintf("%s (%d)", d.reportName(oracleID, c), n))
 			}
 			continue
 		}
 		if limit := copyLimit(c, defaultLimit); n > limit {
-			over[limit] = append(over[limit], fmt.Sprintf("%s (%d)", displayName(c), n))
+			over[limit] = append(over[limit], fmt.Sprintf("%s (%d)", d.reportName(oracleID, c), n))
 		}
 	}
 
@@ -338,7 +414,7 @@ func (d deck) checkIdentity(r *reasons, leader string, identity map[scryfall.Col
 				continue
 			}
 			if slices.ContainsFunc(c.ColorIdentity, func(col scryfall.Color) bool { return !identity[col] }) {
-				outside = append(outside, displayName(c))
+				outside = append(outside, d.reportName(oracleID, c))
 			}
 		}
 	}
@@ -357,6 +433,9 @@ func (d deck) expand(z zoneCounts) (cards []scryfall.Card, known bool) {
 			known = false
 			continue
 		}
+		if c.OracleID == "" {
+			c.OracleID = oracleID
+		}
 		for range n {
 			cards = append(cards, c)
 		}
@@ -370,7 +449,7 @@ func (d deck) names(z zoneCounts) []string {
 	var names []string
 	for oracleID := range z {
 		if c, ok := d.cards[oracleID]; ok {
-			names = append(names, displayName(c))
+			names = append(names, d.reportName(oracleID, c))
 		}
 	}
 	return names
