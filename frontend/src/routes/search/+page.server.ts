@@ -41,7 +41,7 @@ async function runSearch(
 
 		const response = await fetch(url.toString());
 		if (!response.ok) {
-			return { query, error: `Search failed: ${response.statusText}` };
+			return { query, error: await searchErrorMessage(response) };
 		}
 
 		const data: SearchResponse = await response.json();
@@ -52,6 +52,24 @@ async function runSearch(
 			error: error instanceof Error ? error.message : 'An unknown error occurred'
 		};
 	}
+}
+
+/**
+ * Build a user-facing message for a failed search. When Scryfall rejects the
+ * query (e.g. `c:wc`), the backend forwards Scryfall's warnings explaining why;
+ * those are far more useful than the bare HTTP status text.
+ */
+async function searchErrorMessage(response: Response): Promise<string> {
+	try {
+		const body = (await response.json()) as { warnings?: unknown };
+		if (Array.isArray(body.warnings)) {
+			const warnings = body.warnings.filter((w): w is string => typeof w === 'string');
+			if (warnings.length > 0) return `Search failed: ${warnings.join(' ')}`;
+		}
+	} catch {
+		// Not a JSON body; fall back to the status text.
+	}
+	return `Search failed: ${response.statusText}`;
 }
 
 async function loadDefaultLanguage(fetch: typeof globalThis.fetch): Promise<string> {

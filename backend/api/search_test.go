@@ -6,338 +6,380 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"testing"
 
-	"backend/models"
+	"backend/scryfall"
+	"backend/services"
+	"backend/utils"
 
-	"github.com/BlueMonday/go-scryfall"
+	goscryfall "github.com/BlueMonday/go-scryfall"
 	"github.com/gofiber/fiber/v3"
 )
 
-// mockScryfallClient implements the methods needed for testing
-type mockScryfallClient struct {
-	searchFunc func(ctx context.Context, query string, page int) (mockSearchResult, error)
+// searchCardSource is a cardSource fake whose search behaviour is set per test.
+type searchCardSource struct {
+	search       func(query string, opts scryfall.SearchOptions) (scryfall.SearchResult, error)
+	autocomplete func(query string) ([]string, error)
+	fuzzyName    func(name string) (string, error)
+	lastQuery    string
+	lastOpts     scryfall.SearchOptions
+	fuzzyCalls   int
 }
 
-type mockSearchResult struct {
-	Cards      []scryfall.Card
-	TotalCards int
-	HasMore    bool
-	Page       int
+func (s *searchCardSource) SearchWithOptions(_ context.Context, query string, opts scryfall.SearchOptions) (scryfall.SearchResult, error) {
+	s.lastQuery = query
+	s.lastOpts = opts
+	if s.search == nil {
+		return scryfall.SearchResult{Page: opts.Page}, nil
+	}
+	return s.search(query, opts)
 }
 
-func (m *mockScryfallClient) Search(ctx context.Context, query string, page int) (mockSearchResult, error) {
-	if m.searchFunc != nil {
-		return m.searchFunc(ctx, query, page)
-	}
-	return mockSearchResult{}, nil
+func (s *searchCardSource) GetByID(context.Context, string) (goscryfall.Card, error) {
+	return goscryfall.Card{}, errors.New("not implemented")
 }
 
-// testSearchHandler wraps the handler for testing with mock
-type testSearchHandler struct {
-	mock *mockScryfallClient
+func (s *searchCardSource) Autocomplete(_ context.Context, query string) ([]string, error) {
+	if s.autocomplete == nil {
+		return nil, nil
+	}
+	return s.autocomplete(query)
 }
 
-func (h *testSearchHandler) Search(c fiber.Ctx) error {
-	query := c.Query("q")
-	if query == "" {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "query parameter 'q' is required",
-		})
+func (s *searchCardSource) FuzzyName(_ context.Context, name string) (string, error) {
+	s.fuzzyCalls++
+	if s.fuzzyName == nil {
+		return "", &goscryfall.Error{Status: http.StatusNotFound, Code: "not_found"}
 	}
-
-	page := fiber.Query[int](c, "page", 1)
-	if page < 1 {
-		page = 1
-	}
-
-	result, err := h.mock.Search(c.RequestCtx(), query, page)
-	if err != nil {
-		return c.Status(fiber.StatusBadGateway).JSON(fiber.Map{
-			"error": "failed to search cards",
-		})
-	}
-
-	cards := make([]InventoryCard, len(result.Cards))
-	for i, card := range result.Cards {
-		cards[i] = InventoryCard{EnhancedCardResult: EnhancedCardResult{
-			CardResult: BuildCardResult(card),
-			Inventory: CardInventoryData{
-				ThisPrinting:   []models.Inventory{},
-				OtherPrintings: []models.Inventory{},
-				TotalQuantity:  0,
-			},
-		}}
-	}
-
-	return c.JSON(SearchResponse{
-		Data:       cards,
-		Page:       result.Page,
-		TotalCards: result.TotalCards,
-		HasMore:    result.HasMore,
-	})
+	return s.fuzzyName(name)
 }
 
-func setupSearchTestApp(mock *mockScryfallClient) *fiber.App {
+// setupSearchTestApp wires the real SearchHandler to an in-memory database and
+// the given fake card source.
+func setupSearchTestApp(t *testing.T, source cardSource) *fiber.App {
+	t.Helper()
+	db := newCardTestDB(t)
+	handler := NewSearchHandler(source, db, services.NewSettingsService(db))
 	app := fiber.New()
-	handler := &testSearchHandler{mock: mock}
 	app.Get("/api/search", handler.Search)
+	app.Get("/api/search/autocomplete", handler.Autocomplete)
 	return app
 }
 
-func TestSearch_Success(t *testing.T) {
-	mock := &mockScryfallClient{
-		searchFunc: func(ctx context.Context, query string, page int) (mockSearchResult, error) {
-			if query != "lightning bolt" {
-				t.Errorf("expected query 'lightning bolt', got '%s'", query)
-			}
-			return mockSearchResult{
-				Cards: []scryfall.Card{
-					{ID: "card-1", OracleID: "oracle-123", Name: "Lightning Bolt", ManaCost: "{R}", TypeLine: "Instant"},
-					{ID: "card-2", OracleID: "oracle-123", Name: "Lightning Bolt", ManaCost: "{R}", TypeLine: "Instant", SetName: "Alpha"},
-				},
-				TotalCards: 50,
-				HasMore:    true,
-				Page:       1,
-			}, nil
-		},
-	}
-
-	app := setupSearchTestApp(mock)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/search?q=lightning+bolt", nil)
-	resp, err := app.Test(req)
+func doSearch(t *testing.T, app *fiber.App, target string) *http.Response {
+	t.Helper()
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, target, nil))
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
+}
 
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
-	}
-
-	var result SearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+func decodeJSON[T any](t *testing.T, resp *http.Response) T {
+	t.Helper()
+	var v T
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
+	return v
+}
 
+func TestSearch_Success(t *testing.T) {
+	source := &searchCardSource{
+		search: func(_ string, opts scryfall.SearchOptions) (scryfall.SearchResult, error) {
+			return scryfall.SearchResult{
+				Cards: []goscryfall.Card{
+					{ID: "card-1", OracleID: "oracle-123", Name: "Lightning Bolt"},
+					{ID: "card-2", OracleID: "oracle-123", Name: "Lightning Bolt", SetName: "Alpha"},
+				},
+				TotalCards: 50,
+				HasMore:    true,
+				Page:       opts.Page,
+			}, nil
+		},
+	}
+	app := setupSearchTestApp(t, source)
+
+	resp := doSearch(t, app, "/api/search?q=lightning+bolt")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+	}
+	result := decodeJSON[SearchResponse](t, resp)
+
+	// The saved default search (game:paper) is appended to the user's query.
+	if source.lastQuery != "lightning bolt game:paper" {
+		t.Errorf("unexpected query sent to Scryfall: %q", source.lastQuery)
+	}
 	if len(result.Data) != 2 {
-		t.Errorf("expected 2 cards, got %d", len(result.Data))
+		t.Fatalf("expected 2 cards, got %d", len(result.Data))
 	}
-
-	// Check that oracle_id is included
 	if result.Data[0].OracleID != "oracle-123" {
-		t.Errorf("expected oracle_id 'oracle-123', got '%s'", result.Data[0].OracleID)
+		t.Errorf("expected oracle_id 'oracle-123', got %q", result.Data[0].OracleID)
+	}
+	if result.TotalCards != 50 || !result.HasMore || result.Page != 1 {
+		t.Errorf("unexpected pagination: total=%d has_more=%v page=%d", result.TotalCards, result.HasMore, result.Page)
+	}
+	if result.Warnings == nil || len(result.Warnings) != 0 {
+		t.Errorf("expected empty, non-nil warnings, got %#v", result.Warnings)
+	}
+}
+
+func TestSearch_PassesThroughWarnings(t *testing.T) {
+	warning := "Invalid expression “c:wc” was ignored. A card cannot be both colored and colorless."
+	source := &searchCardSource{
+		search: func(_ string, opts scryfall.SearchOptions) (scryfall.SearchResult, error) {
+			return scryfall.SearchResult{
+				Cards:      []goscryfall.Card{{ID: "card-1", OracleID: "oracle-1", Name: "Test Card"}},
+				TotalCards: 1,
+				Page:       opts.Page,
+				Warnings:   []string{warning},
+			}, nil
+		},
+	}
+	app := setupSearchTestApp(t, source)
+
+	resp := doSearch(t, app, "/api/search?q=c:wc")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+	}
+	result := decodeJSON[SearchResponse](t, resp)
+	if !slices.Equal(result.Warnings, []string{warning}) {
+		t.Errorf("expected warnings %q, got %q", []string{warning}, result.Warnings)
+	}
+}
+
+func TestSearch_NoMatchesReturnsEmptyResult(t *testing.T) {
+	source := &searchCardSource{
+		search: func(string, scryfall.SearchOptions) (scryfall.SearchResult, error) {
+			return scryfall.SearchResult{}, &goscryfall.Error{
+				Status:  http.StatusNotFound,
+				Code:    "not_found",
+				Details: "Your query didn’t match any cards.",
+			}
+		},
+	}
+	app := setupSearchTestApp(t, source)
+
+	resp := doSearch(t, app, "/api/search?q=lightnig+bolt&page=2")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
 	}
 
-	if result.TotalCards != 50 {
-		t.Errorf("expected TotalCards 50, got %d", result.TotalCards)
+	// Decode loosely so a null data array would be caught.
+	raw := decodeJSON[map[string]json.RawMessage](t, resp)
+	if string(raw["data"]) != "[]" {
+		t.Errorf("expected data to be [], got %s", raw["data"])
 	}
-
-	if !result.HasMore {
-		t.Error("expected HasMore to be true")
+	if string(raw["warnings"]) != "[]" {
+		t.Errorf("expected warnings to be [], got %s", raw["warnings"])
 	}
+	if string(raw["total_cards"]) != "0" || string(raw["has_more"]) != "false" || string(raw["page"]) != "2" {
+		t.Errorf("unexpected pagination: total_cards=%s has_more=%s page=%s", raw["total_cards"], raw["has_more"], raw["page"])
+	}
+}
 
-	if result.Page != 1 {
-		t.Errorf("expected Page 1, got %d", result.Page)
+func TestSearch_ScryfallErrorsPassThrough(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+		wantWarns  []string
+	}{
+		{
+			name: "bad request keeps its warnings",
+			err: &goscryfall.Error{
+				Status:   http.StatusBadRequest,
+				Code:     "bad_request",
+				Details:  "All of your terms were ignored.",
+				Warnings: []string{"Invalid expression “c:wc” was ignored."},
+			},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "bad_request",
+			wantWarns:  []string{"Invalid expression “c:wc” was ignored."},
+		},
+		{
+			name:       "rate limited",
+			err:        &goscryfall.Error{Status: http.StatusTooManyRequests, Code: "rate_limited"},
+			wantStatus: http.StatusTooManyRequests,
+			wantCode:   "rate_limited",
+		},
+		{
+			name:       "upstream outage",
+			err:        &goscryfall.Error{Status: http.StatusInternalServerError, Code: "internal"},
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   "internal",
+		},
+		{
+			name:       "non-Scryfall error",
+			err:        errors.New("connection refused"),
+			wantStatus: http.StatusInternalServerError,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &searchCardSource{
+				search: func(string, scryfall.SearchOptions) (scryfall.SearchResult, error) {
+					return scryfall.SearchResult{}, tc.err
+				},
+			}
+			app := setupSearchTestApp(t, source)
+
+			resp := doSearch(t, app, "/api/search?q=test")
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("expected status %d, got %d", tc.wantStatus, resp.StatusCode)
+			}
+			body := decodeJSON[utils.EnhancedErrorResponse](t, resp)
+			if body.Error != "failed to search cards" {
+				t.Errorf("unexpected error message: %q", body.Error)
+			}
+			if body.Code != tc.wantCode {
+				t.Errorf("expected code %q, got %q", tc.wantCode, body.Code)
+			}
+			if !slices.Equal(body.Warnings, tc.wantWarns) {
+				t.Errorf("expected warnings %q, got %q", tc.wantWarns, body.Warnings)
+			}
+		})
 	}
 }
 
 func TestSearch_MissingQuery(t *testing.T) {
-	mock := &mockScryfallClient{}
-	app := setupSearchTestApp(mock)
+	app := setupSearchTestApp(t, &searchCardSource{})
 
-	req := httptest.NewRequest(http.MethodGet, "/api/search", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	defer resp.Body.Close()
-
+	resp := doSearch(t, app, "/api/search")
 	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("expected status %d, got %d", http.StatusBadRequest, resp.StatusCode)
+		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, resp.StatusCode)
 	}
-
-	var result map[string]string
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if result["error"] != "query parameter 'q' is required" {
-		t.Errorf("unexpected error message: %s", result["error"])
+	body := decodeJSON[map[string]string](t, resp)
+	if body["error"] != "query parameter 'q' is required" {
+		t.Errorf("unexpected error message: %s", body["error"])
 	}
 }
 
 func TestSearch_Pagination(t *testing.T) {
-	mock := &mockScryfallClient{
-		searchFunc: func(ctx context.Context, query string, page int) (mockSearchResult, error) {
-			if page != 3 {
-				t.Errorf("expected page 3, got %d", page)
-			}
-			return mockSearchResult{
-				Cards:      []scryfall.Card{{ID: "card-1", OracleID: "oracle-1", Name: "Test Card"}},
-				TotalCards: 100,
-				HasMore:    true,
-				Page:       3,
-			}, nil
-		},
-	}
+	source := &searchCardSource{}
+	app := setupSearchTestApp(t, source)
 
-	app := setupSearchTestApp(mock)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/search?q=test&page=3", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	defer resp.Body.Close()
-
+	resp := doSearch(t, app, "/api/search?q=test&page=3")
 	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
 	}
-
-	var result SearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
+	if source.lastOpts.Page != 3 {
+		t.Errorf("expected page 3 sent to Scryfall, got %d", source.lastOpts.Page)
 	}
-
-	if result.Page != 3 {
+	if result := decodeJSON[SearchResponse](t, resp); result.Page != 3 {
 		t.Errorf("expected Page 3, got %d", result.Page)
 	}
 }
 
 func TestSearch_InvalidPage(t *testing.T) {
-	mock := &mockScryfallClient{
-		searchFunc: func(ctx context.Context, query string, page int) (mockSearchResult, error) {
-			if page != 1 {
-				t.Errorf("expected page to be normalized to 1, got %d", page)
-			}
-			return mockSearchResult{Page: 1}, nil
-		},
-	}
+	source := &searchCardSource{}
+	app := setupSearchTestApp(t, source)
 
-	app := setupSearchTestApp(mock)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/search?q=test&page=-5", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	defer resp.Body.Close()
-
+	resp := doSearch(t, app, "/api/search?q=test&page=-5")
 	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+	}
+	if source.lastOpts.Page != 1 {
+		t.Errorf("expected page to be normalized to 1, got %d", source.lastOpts.Page)
 	}
 }
 
-func TestSearch_APIError(t *testing.T) {
-	mock := &mockScryfallClient{
-		searchFunc: func(ctx context.Context, query string, page int) (mockSearchResult, error) {
-			return mockSearchResult{}, errors.New("scryfall api error")
-		},
-	}
-
-	app := setupSearchTestApp(mock)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/search?q=test", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusBadGateway {
-		t.Errorf("expected status %d, got %d", http.StatusBadGateway, resp.StatusCode)
-	}
-
-	var result map[string]string
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if result["error"] != "failed to search cards" {
-		t.Errorf("unexpected error message: %s", result["error"])
-	}
-}
-
-func TestSearch_CardWithImage(t *testing.T) {
+func TestSearch_CardImage(t *testing.T) {
 	imageURL := "https://example.com/grid/card.webp"
-	mock := &mockScryfallClient{
-		searchFunc: func(ctx context.Context, query string, page int) (mockSearchResult, error) {
-			return mockSearchResult{
-				Cards: []scryfall.Card{
+	source := &searchCardSource{
+		search: func(_ string, opts scryfall.SearchOptions) (scryfall.SearchResult, error) {
+			return scryfall.SearchResult{
+				Cards: []goscryfall.Card{
 					{
-						ID:       "card-1",
-						OracleID: "oracle-1",
-						Name:     "Test Card",
-						ImageURIs: &scryfall.ImageURIs{
-							Grid: imageURL,
-							PNG:  "https://example.com/png/card.png",
-						},
+						ID: "with-image", OracleID: "oracle-1", Name: "Test Card",
+						ImageURIs: &goscryfall.ImageURIs{Grid: imageURL, PNG: "https://example.com/png/card.png"},
 					},
+					{ID: "without-image", OracleID: "oracle-2", Name: "Other Card"},
 				},
-				TotalCards: 1,
-				Page:       1,
+				TotalCards: 2,
+				Page:       opts.Page,
 			}, nil
 		},
 	}
+	app := setupSearchTestApp(t, source)
 
-	app := setupSearchTestApp(mock)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/search?q=test", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
+	result := decodeJSON[SearchResponse](t, doSearch(t, app, "/api/search?q=test"))
+	if len(result.Data) != 2 {
+		t.Fatalf("expected 2 cards, got %d", len(result.Data))
 	}
-	defer resp.Body.Close()
-
-	var result SearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
+	if got := result.Data[0].ImageURI; got == nil || *got != imageURL {
+		t.Errorf("expected ImageURI %q, got %v", imageURL, got)
 	}
-
-	if len(result.Data) != 1 {
-		t.Fatalf("expected 1 card, got %d", len(result.Data))
-	}
-
-	if result.Data[0].ImageURI == nil {
-		t.Fatal("expected ImageURI to be set")
-	}
-
-	if *result.Data[0].ImageURI != imageURL {
-		t.Errorf("expected ImageURI '%s', got '%s'", imageURL, *result.Data[0].ImageURI)
+	if result.Data[1].ImageURI != nil {
+		t.Error("expected ImageURI to be nil for card without image")
 	}
 }
 
-func TestSearch_CardWithoutImage(t *testing.T) {
-	mock := &mockScryfallClient{
-		searchFunc: func(ctx context.Context, query string, page int) (mockSearchResult, error) {
-			return mockSearchResult{
-				Cards: []scryfall.Card{
-					{ID: "card-1", OracleID: "oracle-1", Name: "Test Card"},
-				},
-				TotalCards: 1,
-				Page:       1,
-			}, nil
+func TestAutocomplete(t *testing.T) {
+	notFound := &goscryfall.Error{Status: http.StatusNotFound, Code: "not_found"}
+	cases := []struct {
+		name           string
+		query          string
+		autocomplete   func(string) ([]string, error)
+		fuzzyName      func(string) (string, error)
+		want           []string
+		wantFuzzyCalls int
+	}{
+		{
+			name:         "prefix matches skip the fuzzy lookup and are capped at five",
+			query:        "lightning",
+			autocomplete: func(string) ([]string, error) { return []string{"a", "b", "c", "d", "e", "f"}, nil },
+			want:         []string{"a", "b", "c", "d", "e"},
+		},
+		{
+			name:           "a typo falls back to the fuzzy name match",
+			query:          "lightnig bolt",
+			autocomplete:   func(string) ([]string, error) { return []string{}, nil },
+			fuzzyName:      func(string) (string, error) { return "Lightning Bolt", nil },
+			want:           []string{"Lightning Bolt"},
+			wantFuzzyCalls: 1,
+		},
+		{
+			name:           "no fuzzy match gives no suggestions",
+			query:          "t:dragon c:r",
+			autocomplete:   func(string) ([]string, error) { return nil, nil },
+			fuzzyName:      func(string) (string, error) { return "", notFound },
+			want:           []string{},
+			wantFuzzyCalls: 1,
+		},
+		{
+			name:         "an autocomplete failure skips the fuzzy lookup",
+			query:        "bolt",
+			autocomplete: func(string) ([]string, error) { return nil, errors.New("upstream down") },
+			want:         []string{},
+		},
+		{
+			name:  "queries under two characters are not looked up",
+			query: "l",
+			want:  []string{},
 		},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &searchCardSource{autocomplete: tc.autocomplete, fuzzyName: tc.fuzzyName}
+			app := setupSearchTestApp(t, source)
 
-	app := setupSearchTestApp(mock)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/search?q=test", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	defer resp.Body.Close()
-
-	var result SearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if result.Data[0].ImageURI != nil {
-		t.Error("expected ImageURI to be nil for card without image")
+			resp := doSearch(t, app, "/api/search/autocomplete?q="+url.QueryEscape(tc.query))
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+			}
+			body := decodeJSON[AutocompleteResponse](t, resp)
+			if body.Suggestions == nil || !slices.Equal(body.Suggestions, tc.want) {
+				t.Errorf("expected suggestions %q, got %#v", tc.want, body.Suggestions)
+			}
+			if source.fuzzyCalls != tc.wantFuzzyCalls {
+				t.Errorf("expected %d fuzzy lookups, got %d", tc.wantFuzzyCalls, source.fuzzyCalls)
+			}
+		})
 	}
 }
 
