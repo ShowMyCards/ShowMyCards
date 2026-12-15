@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	// Module-level: shared across all component instances
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- module-level cache, not reactive state
-	const svgCache = new Map<string, string>();
+	const svgCache = new Map<string, SVGSVGElement>();
 	let gradientInjected = false;
 
 	function injectFoilGradient() {
@@ -47,7 +47,12 @@
 	// Never leave role="img" without an accessible name.
 	const label = $derived(setName || setCode.toUpperCase());
 
-	let svgContent = $state<string | null>(null);
+	// A sanitized, detached node: cloned into the DOM, never re-parsed as HTML.
+	let svgNode = $state<SVGSVGElement | null>(null);
+
+	function renderIcon(target: HTMLElement) {
+		target.replaceChildren(...(svgNode ? [svgNode.cloneNode(true)] : []));
+	}
 
 	onMount(() => {
 		injectFoilGradient();
@@ -56,18 +61,18 @@
 	$effect(() => {
 		const code = setCode?.toLowerCase();
 		if (!code || !browser) {
-			svgContent = null;
+			svgNode = null;
 			return;
 		}
 
 		// Check cache first
 		const cached = svgCache.get(code);
 		if (cached) {
-			svgContent = cached;
+			svgNode = cached;
 			return;
 		}
 
-		svgContent = null;
+		svgNode = null;
 		const controller = new AbortController();
 
 		// Fetch, sanitize, and cache
@@ -79,15 +84,15 @@
 					const safe = sanitizeSvg(raw);
 					if (safe) {
 						svgCache.set(code, safe);
-						svgContent = safe;
+						svgNode = safe;
 						return;
 					}
 				}
-				svgContent = null;
+				svgNode = null;
 			})
 			.catch(() => {
 				if (!controller.signal.aborted) {
-					svgContent = null;
+					svgNode = null;
 				}
 			});
 
@@ -104,12 +109,8 @@
 	class:rarity-mythic={rarity === 'mythic'}
 	title={`${label} (${isFoil ? 'Foil' : 'Non-foil'} ${rarity})`}
 	role="img"
-	aria-label={label}>
-	{#if svgContent}
-		<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG content is sanitized by sanitizeSvg() -->
-		{@html svgContent}
-	{/if}
-</span>
+	aria-label={label}
+	{@attach renderIcon}></span>
 
 <style>
 	.set-icon {

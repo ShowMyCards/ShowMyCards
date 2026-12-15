@@ -1,48 +1,97 @@
-// Compared against lowercased localName: selectors are case-sensitive in
-// XML documents, so querySelectorAll('foreignobject') never matches.
-const DANGEROUS_SVG_ELEMENTS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed']);
-const EVENT_ATTR_PATTERN = /^on/i;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Set icons are plain shapes. Anything not listed here is dropped, which
+// rules out scripts, foreignObject, <style>, <use>, links and animation.
+const ALLOWED_ELEMENTS = new Set([
+	'svg',
+	'g',
+	'path',
+	'circle',
+	'ellipse',
+	'rect',
+	'line',
+	'polyline',
+	'polygon'
+]);
+
+// No href, event handler or style attribute is on this list.
+const ALLOWED_ATTRIBUTES = new Set([
+	'viewBox',
+	'version',
+	'width',
+	'height',
+	'preserveAspectRatio',
+	'transform',
+	'd',
+	'points',
+	'x',
+	'y',
+	'x1',
+	'y1',
+	'x2',
+	'y2',
+	'cx',
+	'cy',
+	'r',
+	'rx',
+	'ry',
+	'fill',
+	'fill-rule',
+	'fill-opacity',
+	'clip-rule',
+	'opacity',
+	'stroke',
+	'stroke-width',
+	'stroke-linecap',
+	'stroke-linejoin',
+	'stroke-miterlimit',
+	'stroke-opacity'
+]);
 
 /**
- * Sanitizes raw SVG markup for inline rendering via `{@html}`.
+ * Parses raw SVG markup and rebuilds it as a fresh SVG element using an
+ * allowlist of shape elements and presentation attributes.
  *
- * Removes script-capable elements, event-handler attributes, and every
- * `href` / `xlink:href` except same-document `#id` references on `<use>`.
- * Browser-only: relies on `DOMParser`.
+ * The result is a DOM node, not a string: callers insert it directly, so
+ * it is never parsed a second time. Re-parsing serialized XML as HTML
+ * is what makes mutation XSS (e.g. via comments or processing
+ * instructions) possible. Only allowlisted elements are copied; text,
+ * comments, processing instructions and CDATA are never carried over.
  *
- * @returns The sanitized `<svg>` markup, or `null` if the input is not
- *   well-formed SVG.
+ * Browser-only: relies on `DOMParser` and `document`.
+ *
+ * @returns A detached `<svg>` element owned by `document`, or `null` if the
+ *   input is not well-formed SVG with an `<svg>` root.
  */
-export function sanitizeSvg(raw: string): string | null {
+export function sanitizeSvg(raw: string): SVGSVGElement | null {
 	try {
 		const doc = new DOMParser().parseFromString(raw, 'image/svg+xml');
-
 		if (doc.querySelector('parsererror')) return null;
 
-		for (const el of [...doc.querySelectorAll('*')]) {
-			if (DANGEROUS_SVG_ELEMENTS.has(el.localName.toLowerCase())) {
-				el.remove();
-			}
-		}
+		const root = doc.documentElement;
+		if (root?.namespaceURI !== SVG_NS || root.localName !== 'svg') return null;
 
-		for (const el of doc.querySelectorAll('*')) {
-			for (const attr of [...el.attributes]) {
-				if (EVENT_ATTR_PATTERN.test(attr.localName)) {
-					el.removeAttributeNode(attr);
-					continue;
-				}
-				// localName covers both `href` and namespaced `xlink:href`.
-				if (attr.localName === 'href') {
-					const isLocalUseRef = el.localName === 'use' && attr.value.trim().startsWith('#');
-					if (!isLocalUseRef) el.removeAttributeNode(attr);
-				}
-			}
-		}
-
-		const svgEl = doc.documentElement;
-		if (svgEl?.localName !== 'svg') return null;
-		return svgEl.outerHTML;
+		return copyAllowed(root) as SVGSVGElement;
 	} catch {
 		return null;
 	}
+}
+
+function copyAllowed(source: Element): Element {
+	const target = document.createElementNS(SVG_NS, source.localName);
+
+	for (const attr of source.attributes) {
+		// Namespaced attributes (xlink:*, xml:*, xmlns*) are never allowed.
+		if (attr.namespaceURI === null && ALLOWED_ATTRIBUTES.has(attr.localName)) {
+			target.setAttribute(attr.localName, attr.value);
+		}
+	}
+
+	for (const child of source.children) {
+		if (child.namespaceURI === SVG_NS && ALLOWED_ELEMENTS.has(child.localName)) {
+			target.appendChild(copyAllowed(child));
+		}
+	}
+
+	return target;
 }
