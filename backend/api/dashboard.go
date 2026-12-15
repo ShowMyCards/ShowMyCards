@@ -46,12 +46,13 @@ func calculateInventoryValue(db *gorm.DB, items []models.Inventory) currencyValu
 		slog.Warn("failed to fetch cards for inventory value calculation", "component", "dashboard", "error", err)
 		return currencyValues{}
 	}
+	resolvedPrices := ResolveEnglishPrices(db, scryfallCardMap)
 
 	var totalValue currencyValues
 	for _, item := range items {
-		if card, ok := scryfallCardMap[item.ScryfallID]; ok {
-			totalValue.usd += utils.ParsePriceFromScryfall(card.Prices, item.Treatment) * float64(item.Quantity)
-			totalValue.eur += utils.ParseEURPriceFromScryfall(card.Prices, item.Treatment) * float64(item.Quantity)
+		if prices, ok := resolvedPrices[item.ScryfallID]; ok {
+			totalValue.usd += utils.ParsePriceFromScryfall(prices, item.Treatment) * float64(item.Quantity)
+			totalValue.eur += utils.ParseEURPriceFromScryfall(prices, item.Treatment) * float64(item.Quantity)
 		}
 	}
 	return totalValue
@@ -81,6 +82,10 @@ type listValueResult struct {
 
 // calculateListValues computes the total collected and remaining values for all list items.
 func calculateListValues(db *gorm.DB, listItems []models.ListItem) listValueResult {
+	if len(listItems) == 0 {
+		return listValueResult{}
+	}
+
 	// Collect unique scryfall IDs from list items
 	scryfallIDs := make([]string, 0, len(listItems))
 	scryfallIDSet := make(map[string]bool)
@@ -97,13 +102,14 @@ func calculateListValues(db *gorm.DB, listItems []models.ListItem) listValueResu
 		slog.Warn("failed to fetch cards for list value calculation", "component", "dashboard", "error", err)
 		return listValueResult{}
 	}
+	resolvedPrices := ResolveEnglishPrices(db, scryfallCardMap)
 
 	// Calculate collected and remaining values
 	var result listValueResult
 	for _, item := range listItems {
-		if scryfallCard, ok := scryfallCardMap[item.ScryfallID]; ok {
-			price := utils.ParsePriceFromScryfall(scryfallCard.Prices, item.Treatment)
-			priceEUR := utils.ParseEURPriceFromScryfall(scryfallCard.Prices, item.Treatment)
+		if prices, ok := resolvedPrices[item.ScryfallID]; ok {
+			price := utils.ParsePriceFromScryfall(prices, item.Treatment)
+			priceEUR := utils.ParseEURPriceFromScryfall(prices, item.Treatment)
 
 			result.collected.usd += price * float64(item.CollectedQuantity)
 			result.collected.eur += priceEUR * float64(item.CollectedQuantity)

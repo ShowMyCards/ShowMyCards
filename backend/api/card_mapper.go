@@ -53,7 +53,7 @@ func BackfillEnglishPrices(db *gorm.DB, results []*CardResult) {
 
 	pricesByPrint, err := models.GetEnglishPricesByPrint(db, keys)
 	if err != nil {
-		slog.Warn("english price fallback lookup failed", "component", "search", "error", err)
+		slog.Warn("english price fallback lookup failed", "component", "card_mapper", "error", err)
 		return
 	}
 
@@ -108,7 +108,7 @@ func ResolveEnglishPrices(db *gorm.DB, cards map[string]scryfall.Card) map[strin
 
 	pricesByPrint, err := models.GetEnglishPricesByPrint(db, keys)
 	if err != nil {
-		slog.Warn("english price fallback lookup failed", "component", "lists", "error", err)
+		slog.Warn("english price fallback lookup failed", "component", "card_mapper", "error", err)
 		return resolved
 	}
 
