@@ -79,6 +79,8 @@ function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardRes
 				rarity: 'mythic',
 				treatment: 'foil',
 				finishes: ['nonfoil', 'foil'],
+				frame_effects: [],
+				promo_types: [],
 				quantity: 2,
 				storage_locations: ['Trade Binder'],
 				has_unassigned: true,
@@ -97,6 +99,8 @@ function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardRes
 				rarity: 'common',
 				treatment: 'nonfoil',
 				finishes: ['nonfoil'],
+				frame_effects: [],
+				promo_types: [],
 				quantity: 1,
 				storage_locations: ['Binder A', 'Binder B', 'Box C'],
 				has_unassigned: false,
@@ -107,7 +111,7 @@ function makeDashboard(overrides: Partial<DashboardResponse> = {}): DashboardRes
 		health: {
 			backup: { enabled: true, last_run: new Date().toISOString(), last_status: 'success' },
 			card_sync: { enabled: true, last_run: new Date().toISOString(), last_status: 'in_progress' },
-			price_data: { enabled: false }
+			price_data: { enabled: false, last_status: '' }
 		},
 		...overrides
 	};
@@ -274,9 +278,9 @@ describe('/+page.svelte', () => {
 			top_cards_usd: [],
 			top_cards_eur: [],
 			health: {
-				backup: { enabled: true },
-				card_sync: { enabled: true },
-				price_data: { enabled: true }
+				backup: { enabled: true, last_status: '' },
+				card_sync: { enabled: true, last_status: '' },
+				price_data: { enabled: true, last_status: '' }
 			}
 		};
 

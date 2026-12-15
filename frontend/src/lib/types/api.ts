@@ -139,8 +139,8 @@ export interface DashboardTopCard {
 	rarity: string;
 	treatment: string;
 	finishes: string[];
-	frame_effects?: string[];
-	promo_types?: string[];
+	frame_effects: string[];
+	promo_types: string[];
 	image_uri?: string;
 	quantity: number /* int */;
 	storage_locations: string[];
@@ -155,7 +155,7 @@ export interface DashboardTopCard {
 export interface DashboardTaskHealth {
 	enabled: boolean;
 	last_run?: string;
-	last_status?: string;
+	last_status: string;
 }
 /**
  * DashboardHealth summarizes backup and Scryfall data sync freshness.

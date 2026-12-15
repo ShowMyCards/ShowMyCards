@@ -25,9 +25,9 @@ const sampleDashboard: DashboardResponse = {
 	top_cards_usd: [],
 	top_cards_eur: [],
 	health: {
-		backup: { enabled: true },
-		card_sync: { enabled: true },
-		price_data: { enabled: true }
+		backup: { enabled: true, last_status: '' },
+		card_sync: { enabled: true, last_status: '' },
+		price_data: { enabled: true, last_status: '' }
 	}
 };
 
