@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	// Module-level: shared across all component instances
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- module-level cache, not reactive state
-	const svgCache = new Map<string, string>();
+	const svgCache = new Map<string, SVGSVGElement>();
 	let gradientInjected = false;
 
 	function injectFoilGradient() {
@@ -28,82 +28,75 @@
 		`;
 		document.body.appendChild(svg);
 	}
-
-	const DANGEROUS_SVG_ELEMENTS = ['script', 'foreignobject', 'iframe', 'object', 'embed'];
-	const EVENT_ATTR_PATTERN = /^on/i;
-
-	function sanitizeSvg(raw: string): string | null {
-		try {
-			const parser = new DOMParser();
-			const doc = parser.parseFromString(raw, 'image/svg+xml');
-
-			const parserError = doc.querySelector('parsererror');
-			if (parserError) return null;
-
-			for (const tag of DANGEROUS_SVG_ELEMENTS) {
-				for (const el of doc.querySelectorAll(tag)) {
-					el.remove();
-				}
-			}
-
-			for (const el of doc.querySelectorAll('*')) {
-				for (const attr of [...el.attributes]) {
-					if (EVENT_ATTR_PATTERN.test(attr.name) || attr.name === 'href') {
-						if (attr.name === 'href' && el.tagName !== 'use') {
-							el.removeAttribute(attr.name);
-						} else if (attr.name !== 'href') {
-							el.removeAttribute(attr.name);
-						}
-					}
-				}
-			}
-
-			const svgEl = doc.documentElement;
-			return svgEl.outerHTML;
-		} catch {
-			return null;
-		}
-	}
 </script>
 
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
+	import { sanitizeSvg } from '#lib/utils/sanitize-svg.ts';
 
-	let { setCode, setName, rarity, isFoil } = $props();
+	interface Props {
+		setCode?: string;
+		setName?: string;
+		rarity?: string;
+		isFoil?: boolean;
+	}
 
-	let svgContent = $state<string | null>(null);
+	let { setCode = '', setName, rarity = 'common', isFoil = false }: Props = $props();
+
+	// Never leave role="img" without an accessible name.
+	const label = $derived(setName || setCode.toUpperCase());
+
+	// A sanitized, detached node: cloned into the DOM, never re-parsed as HTML.
+	let svgNode = $state<SVGSVGElement | null>(null);
+
+	function renderIcon(target: HTMLElement) {
+		target.replaceChildren(...(svgNode ? [svgNode.cloneNode(true)] : []));
+	}
 
 	onMount(() => {
 		injectFoilGradient();
 	});
 
 	$effect(() => {
-		const code = setCode;
-		if (!code || !browser) return;
+		const code = setCode?.toLowerCase();
+		if (!code || !browser) {
+			svgNode = null;
+			return;
+		}
 
 		// Check cache first
 		const cached = svgCache.get(code);
 		if (cached) {
-			svgContent = cached;
+			svgNode = cached;
 			return;
 		}
 
+		svgNode = null;
+		const controller = new AbortController();
+
 		// Fetch, sanitize, and cache
-		fetch(`/api/sets/${code}/icon`)
+		fetch(`/api/sets/code/${encodeURIComponent(code)}/icon`, { signal: controller.signal })
 			.then((res) => (res.ok ? res.text() : null))
 			.then((raw) => {
+				if (controller.signal.aborted) return;
 				if (raw) {
 					const safe = sanitizeSvg(raw);
 					if (safe) {
 						svgCache.set(code, safe);
-						svgContent = safe;
+						svgNode = safe;
+						return;
 					}
 				}
+				svgNode = null;
 			})
 			.catch(() => {
-				svgContent = null;
+				if (!controller.signal.aborted) {
+					svgNode = null;
+				}
 			});
+
+		return () => controller.abort();
 	});
 </script>
 
@@ -114,14 +107,10 @@
 	class:rarity-uncommon={rarity === 'uncommon'}
 	class:rarity-rare={rarity === 'rare'}
 	class:rarity-mythic={rarity === 'mythic'}
-	title={`${setName} (${isFoil ? 'Foil' : 'Non-foil'} ${rarity})`}
+	title={`${label} (${isFoil ? 'Foil' : 'Non-foil'} ${rarity})`}
 	role="img"
-	aria-label={setName}>
-	{#if svgContent}
-		<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG content is sanitized by sanitizeSvg() -->
-		{@html svgContent}
-	{/if}
-</span>
+	aria-label={label}
+	{@attach renderIcon}></span>
 
 <style>
 	.set-icon {
