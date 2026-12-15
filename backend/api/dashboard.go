@@ -124,8 +124,8 @@ type DashboardTopCard struct {
 	Rarity           string   `json:"rarity"`
 	Treatment        string   `json:"treatment"`
 	Finishes         []string `json:"finishes"`
-	FrameEffects     []string `json:"frame_effects,omitempty"`
-	PromoTypes       []string `json:"promo_types,omitempty"`
+	FrameEffects     []string `json:"frame_effects"`
+	PromoTypes       []string `json:"promo_types"`
 	ImageURI         *string  `json:"image_uri,omitempty"`
 	Quantity         int      `json:"quantity"`
 	StorageLocations []string `json:"storage_locations"`
@@ -139,7 +139,7 @@ type DashboardTopCard struct {
 type DashboardTaskHealth struct {
 	Enabled    bool    `json:"enabled"`
 	LastRun    *string `json:"last_run,omitempty"`
-	LastStatus string  `json:"last_status,omitempty"`
+	LastStatus string  `json:"last_status"`
 }
 
 // DashboardHealth summarizes backup and Scryfall data sync freshness.
@@ -171,21 +171,49 @@ func calculateInventoryValue(db *gorm.DB, items []models.Inventory) currencyValu
 
 	scryfallIDs := collectUniqueScryfallIDs(len(items), func(i int) string { return items[i].ScryfallID })
 
-	scryfallCardMap, err := models.GetScryfallCardsByIDs(db, scryfallIDs)
+	// The legacy stats endpoint degrades to a zero value rather than failing.
+	_, resolvedPrices, err := resolveCardPrices(db, scryfallIDs)
 	if err != nil {
 		slog.Warn("failed to fetch cards for inventory value calculation", "component", "dashboard", "error", err)
 		return currencyValues{}
 	}
-	resolvedPrices := ResolveEnglishPrices(db, scryfallCardMap)
 
 	var totalValue currencyValues
 	for _, item := range items {
 		if prices, ok := resolvedPrices[item.ScryfallID]; ok {
-			totalValue.usd += utils.ParsePriceFromScryfall(prices, item.Treatment) * float64(item.Quantity)
-			totalValue.eur += utils.ParseEURPriceFromScryfall(prices, item.Treatment) * float64(item.Quantity)
+			totalValue.add(itemValue(prices, item.Treatment, item.Quantity))
 		}
 	}
 	return totalValue
+}
+
+// add accumulates other into v.
+func (v *currencyValues) add(other currencyValues) {
+	v.usd += other.usd
+	v.eur += other.eur
+}
+
+// itemValue returns the USD and EUR value of qty copies of a card with the
+// given prices and treatment.
+func itemValue(prices scryfall.Prices, treatment string, qty int) currencyValues {
+	return currencyValues{
+		usd: utils.ParsePriceFromScryfall(prices, treatment) * float64(qty),
+		eur: utils.ParseEURPriceFromScryfall(prices, treatment) * float64(qty),
+	}
+}
+
+// resolveCardPrices loads card metadata for the given Scryfall IDs and resolves
+// prices, falling back to the English printing for non-English cards. Callers
+// decide whether a failure is fatal. Both maps are non-nil on success.
+func resolveCardPrices(db *gorm.DB, ids []string) (map[string]scryfall.Card, map[string]scryfall.Prices, error) {
+	if len(ids) == 0 {
+		return map[string]scryfall.Card{}, map[string]scryfall.Prices{}, nil
+	}
+	cards, err := models.GetScryfallCardsByIDs(db, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("fetching card metadata: %w", err)
+	}
+	return cards, ResolveEnglishPrices(db, cards), nil
 }
 
 // listValueResult holds the computed collected and remaining values for lists.
@@ -203,26 +231,19 @@ func calculateListValues(db *gorm.DB, listItems []models.ListItem) listValueResu
 
 	scryfallIDs := collectUniqueScryfallIDs(len(listItems), func(i int) string { return listItems[i].ScryfallID })
 
-	scryfallCardMap, err := models.GetScryfallCardsByIDs(db, scryfallIDs)
+	// The legacy stats endpoint degrades to zero values rather than failing.
+	_, resolvedPrices, err := resolveCardPrices(db, scryfallIDs)
 	if err != nil {
 		slog.Warn("failed to fetch cards for list value calculation", "component", "dashboard", "error", err)
 		return listValueResult{}
 	}
-	resolvedPrices := ResolveEnglishPrices(db, scryfallCardMap)
 
 	var result listValueResult
 	for _, item := range listItems {
 		if prices, ok := resolvedPrices[item.ScryfallID]; ok {
-			price := utils.ParsePriceFromScryfall(prices, item.Treatment)
-			priceEUR := utils.ParseEURPriceFromScryfall(prices, item.Treatment)
-
-			result.collected.usd += price * float64(item.CollectedQuantity)
-			result.collected.eur += priceEUR * float64(item.CollectedQuantity)
-
-			remaining := item.DesiredQuantity - item.CollectedQuantity
-			if remaining > 0 {
-				result.remaining.usd += price * float64(remaining)
-				result.remaining.eur += priceEUR * float64(remaining)
+			result.collected.add(itemValue(prices, item.Treatment, item.CollectedQuantity))
+			if remaining := item.DesiredQuantity - item.CollectedQuantity; remaining > 0 {
+				result.remaining.add(itemValue(prices, item.Treatment, remaining))
 			}
 		}
 	}
@@ -466,11 +487,10 @@ func (h *DashboardHandler) loadInventoryMetrics(db *gorm.DB) (inventoryMetrics, 
 	result.uniqueCards = int64(len(uniqueKeys))
 
 	scryfallIDs := collectUniqueScryfallIDs(len(items), func(i int) string { return items[i].ScryfallID })
-	scryfallCardMap, err := models.GetScryfallCardsByIDs(db, scryfallIDs)
+	scryfallCardMap, resolvedPrices, err := resolveCardPrices(db, scryfallIDs)
 	if err != nil {
-		return result, fmt.Errorf("fetching inventory card metadata: %w", err)
+		return result, fmt.Errorf("resolving inventory prices: %w", err)
 	}
-	resolvedPrices := ResolveEnglishPrices(db, scryfallCardMap)
 
 	candidates := make([]DashboardTopCard, 0, len(groups))
 	for _, acc := range groups {
@@ -478,17 +498,13 @@ func (h *DashboardHandler) loadInventoryMetrics(db *gorm.DB) (inventoryMetrics, 
 		if !ok {
 			continue
 		}
-		prices := resolvedPrices[acc.scryfallID]
-		unitUSD := utils.ParsePriceFromScryfall(prices, acc.treatment)
-		unitEUR := utils.ParseEURPriceFromScryfall(prices, acc.treatment)
+		unit := itemValue(resolvedPrices[acc.scryfallID], acc.treatment, 1)
+		result.totalValue.add(itemValue(resolvedPrices[acc.scryfallID], acc.treatment, acc.quantity))
 
-		result.totalValue.usd += unitUSD * float64(acc.quantity)
-		result.totalValue.eur += unitEUR * float64(acc.quantity)
-
-		if unitUSD <= 0 && unitEUR <= 0 {
+		if unit.usd <= 0 && unit.eur <= 0 {
 			continue
 		}
-		candidates = append(candidates, buildDashboardTopCard(card, acc, unitUSD, unitEUR))
+		candidates = append(candidates, buildDashboardTopCard(card, acc, unit.usd, unit.eur))
 	}
 
 	result.topCardsUSD = rankTopCards(candidates, func(c DashboardTopCard) float64 { return c.UnitPriceUSD })
@@ -514,6 +530,12 @@ func buildDashboardTopCard(card scryfall.Card, acc *topCardAccumulator, unitUSD,
 		locationNames[i] = loc.Name
 	}
 
+	// Always serialise as [] rather than null.
+	promoTypes := card.PromoTypes
+	if promoTypes == nil {
+		promoTypes = []string{}
+	}
+
 	return DashboardTopCard{
 		ScryfallID:       card.ID,
 		Name:             card.Name,
@@ -525,7 +547,7 @@ func buildDashboardTopCard(card scryfall.Card, acc *topCardAccumulator, unitUSD,
 		Treatment:        acc.treatment,
 		Finishes:         utils.ConvertEnumSliceToStrings(card.Finishes),
 		FrameEffects:     utils.ConvertEnumSliceToStrings(card.FrameEffects),
-		PromoTypes:       card.PromoTypes,
+		PromoTypes:       promoTypes,
 		ImageURI:         utils.ExtractCardImageURI(card),
 		Quantity:         acc.quantity,
 		StorageLocations: locationNames,
@@ -571,10 +593,12 @@ type deckMetrics struct {
 	topDecks         []DashboardDeckItem
 }
 
+// rankedDeck is a dashboard deck row plus the fields used to rank it.
 type rankedDeck struct {
 	item         DashboardDeckItem
 	lastActivity time.Time
 	needsAction  bool
+	ready        bool
 }
 
 func (h *DashboardHandler) loadDeckMetrics(ctx context.Context, db *gorm.DB) (deckMetrics, error) {
@@ -598,47 +622,19 @@ func (h *DashboardHandler) loadDeckMetrics(ctx context.Context, db *gorm.DB) (de
 
 	ranked := make([]rankedDeck, 0, len(decks))
 	var firstSharedDeckID uint
-
 	for _, deck := range decks {
-		totalDemand := 0
-		demandByOracle := make(map[string]int)
-		lastActivity := deck.UpdatedAt
-
-		for _, item := range deck.Items {
-			if item.UpdatedAt.After(lastActivity) {
-				lastActivity = item.UpdatedAt
-			}
-			if !item.Zone.CountsAsCards() {
-				continue
-			}
-			totalDemand += item.DesiredQuantity
-			demandByOracle[item.OracleID] += item.DesiredQuantity
-		}
-
-		shortfall, overCommitted := deckDemandTotals(demandByOracle, availability)
-		result.totalShortfall += shortfall
-		if totalDemand > 0 && shortfall == 0 && len(overCommitted) == 0 {
+		row := summariseDeck(deck, availability)
+		result.totalShortfall += row.item.AggregateShortfall
+		if row.ready {
 			result.readyDecks++
 		}
-		if len(overCommitted) > 0 {
+		if row.item.AggregateOverCommitted > 0 {
 			result.sharedDecksCount++
 			if result.sharedDecksCount == 1 {
 				firstSharedDeckID = deck.ID
 			}
 		}
-
-		ranked = append(ranked, rankedDeck{
-			item: DashboardDeckItem{
-				ID:                     deck.ID,
-				Name:                   deck.Name,
-				TotalCardsDemand:       totalDemand,
-				AggregateShortfall:     shortfall,
-				AggregateOverCommitted: len(overCommitted),
-				LastActivityAt:         lastActivity.UTC().Format(time.RFC3339),
-			},
-			lastActivity: lastActivity,
-			needsAction:  shortfall > 0 || len(overCommitted) > 0,
-		})
+		ranked = append(ranked, row)
 	}
 
 	if result.sharedDecksCount == 1 {
@@ -646,18 +642,7 @@ func (h *DashboardHandler) loadDeckMetrics(ctx context.Context, db *gorm.DB) (de
 		result.sharedDeckID = &id
 	}
 
-	slices.SortFunc(ranked, func(a, b rankedDeck) int {
-		if a.needsAction != b.needsAction {
-			if a.needsAction {
-				return -1
-			}
-			return 1
-		}
-		if c := b.lastActivity.Compare(a.lastActivity); c != 0 {
-			return c
-		}
-		return cmp.Compare(b.item.ID, a.item.ID)
-	})
+	slices.SortFunc(ranked, compareRankedDecks)
 
 	limit := min(len(ranked), dashboardTopDecksLimit)
 	result.topDecks = make([]DashboardDeckItem, limit)
@@ -666,6 +651,57 @@ func (h *DashboardHandler) loadDeckMetrics(ctx context.Context, db *gorm.DB) (de
 	}
 
 	return result, nil
+}
+
+// summariseDeck computes a deck's dashboard row from its items and the
+// collection-wide availability. Only zones that count as cards contribute
+// demand; any item's update counts as deck activity.
+func summariseDeck(deck models.Deck, availability services.AvailabilityMap) rankedDeck {
+	totalDemand := 0
+	demandByOracle := make(map[string]int)
+	lastActivity := deck.UpdatedAt
+
+	for _, item := range deck.Items {
+		if item.UpdatedAt.After(lastActivity) {
+			lastActivity = item.UpdatedAt
+		}
+		if !item.Zone.CountsAsCards() {
+			continue
+		}
+		totalDemand += item.DesiredQuantity
+		demandByOracle[item.OracleID] += item.DesiredQuantity
+	}
+
+	shortfall, overCommitted := deckDemandTotals(demandByOracle, availability)
+
+	return rankedDeck{
+		item: DashboardDeckItem{
+			ID:                     deck.ID,
+			Name:                   deck.Name,
+			TotalCardsDemand:       totalDemand,
+			AggregateShortfall:     shortfall,
+			AggregateOverCommitted: len(overCommitted),
+			LastActivityAt:         lastActivity.UTC().Format(time.RFC3339),
+		},
+		lastActivity: lastActivity,
+		needsAction:  shortfall > 0 || len(overCommitted) > 0,
+		ready:        totalDemand > 0 && shortfall == 0 && len(overCommitted) == 0,
+	}
+}
+
+// compareRankedDecks orders decks needing action first, then most recently
+// active, then newest ID.
+func compareRankedDecks(a, b rankedDeck) int {
+	if a.needsAction != b.needsAction {
+		if a.needsAction {
+			return -1
+		}
+		return 1
+	}
+	if c := b.lastActivity.Compare(a.lastActivity); c != 0 {
+		return c
+	}
+	return cmp.Compare(b.item.ID, a.item.ID)
 }
 
 type listMetrics struct {
@@ -677,10 +713,18 @@ type listMetrics struct {
 	topLists             []DashboardListItem
 }
 
+// List ranking tiers: incomplete lists first, then empty ones, then completed.
+const (
+	listTierIncomplete = iota
+	listTierEmpty
+	listTierComplete
+)
+
+// rankedList is a dashboard list row plus the fields used to rank it.
 type rankedList struct {
 	item         DashboardListItem
 	lastActivity time.Time
-	tier         int // 0 = incomplete, 1 = empty, 2 = completed
+	tier         int
 }
 
 func (h *DashboardHandler) loadListMetrics(db *gorm.DB) (listMetrics, error) {
@@ -701,87 +745,26 @@ func (h *DashboardHandler) loadListMetrics(db *gorm.DB) (listMetrics, error) {
 	for _, list := range lists {
 		allItems = append(allItems, list.Items...)
 	}
-
-	resolvedPrices := map[string]scryfall.Prices{}
-	if len(allItems) > 0 {
-		scryfallIDs := collectUniqueScryfallIDs(len(allItems), func(i int) string { return allItems[i].ScryfallID })
-		scryfallCardMap, err := models.GetScryfallCardsByIDs(db, scryfallIDs)
-		if err != nil {
-			return result, fmt.Errorf("fetching list card metadata: %w", err)
-		}
-		resolvedPrices = ResolveEnglishPrices(db, scryfallCardMap)
+	scryfallIDs := collectUniqueScryfallIDs(len(allItems), func(i int) string { return allItems[i].ScryfallID })
+	_, resolvedPrices, err := resolveCardPrices(db, scryfallIDs)
+	if err != nil {
+		return result, fmt.Errorf("resolving list prices: %w", err)
 	}
 
 	ranked := make([]rankedList, 0, len(lists))
 	for _, list := range lists {
-		wanted := 0
-		collected := 0
-		var rem currencyValues
-		lastActivity := list.UpdatedAt
-
-		for _, item := range list.Items {
-			if item.UpdatedAt.After(lastActivity) {
-				lastActivity = item.UpdatedAt
-			}
-			wanted += item.DesiredQuantity
-			collected += item.CollectedQuantity
-
-			remaining := item.DesiredQuantity - item.CollectedQuantity
-			if remaining > 0 {
-				if prices, ok := resolvedPrices[item.ScryfallID]; ok {
-					rem.usd += utils.ParsePriceFromScryfall(prices, item.Treatment) * float64(remaining)
-					rem.eur += utils.ParseEURPriceFromScryfall(prices, item.Treatment) * float64(remaining)
-				}
-			}
-		}
-
-		result.totalWanted += wanted
-		result.totalCollected += collected
-		result.totalRemaining.usd += rem.usd
-		result.totalRemaining.eur += rem.eur
-
-		pct := 0
-		if wanted > 0 {
-			pct = (collected * 100) / wanted
-		}
-
-		tier := 1
-		switch {
-		case wanted > 0 && collected < wanted:
-			tier = 0
-		case wanted > 0 && collected >= wanted:
-			tier = 2
-		}
-
-		ranked = append(ranked, rankedList{
-			item: DashboardListItem{
-				ID:                   list.ID,
-				Name:                 list.Name,
-				TotalCardsWanted:     wanted,
-				TotalCardsCollected:  collected,
-				CompletionPercentage: pct,
-				RemainingValue:       rem.usd,
-				RemainingValueEUR:    rem.eur,
-				LastActivityAt:       lastActivity.UTC().Format(time.RFC3339),
-			},
-			lastActivity: lastActivity,
-			tier:         tier,
-		})
+		row := summariseList(list, resolvedPrices)
+		result.totalWanted += row.item.TotalCardsWanted
+		result.totalCollected += row.item.TotalCardsCollected
+		result.totalRemaining.add(currencyValues{usd: row.item.RemainingValue, eur: row.item.RemainingValueEUR})
+		ranked = append(ranked, row)
 	}
 
 	if result.totalWanted > 0 {
 		result.completionPercentage = (result.totalCollected * 100) / result.totalWanted
 	}
 
-	slices.SortFunc(ranked, func(a, b rankedList) int {
-		if c := cmp.Compare(a.tier, b.tier); c != 0 {
-			return c
-		}
-		if c := b.lastActivity.Compare(a.lastActivity); c != 0 {
-			return c
-		}
-		return cmp.Compare(b.item.ID, a.item.ID)
-	})
+	slices.SortFunc(ranked, compareRankedLists)
 
 	limit := min(len(ranked), dashboardTopListsLimit)
 	result.topLists = make([]DashboardListItem, limit)
@@ -790,6 +773,70 @@ func (h *DashboardHandler) loadListMetrics(db *gorm.DB) (listMetrics, error) {
 	}
 
 	return result, nil
+}
+
+// summariseList computes a list's dashboard row: wanted/collected counts,
+// completion, the value of copies still needed, and its ranking tier. Items
+// without a resolved price contribute counts but no value.
+func summariseList(list models.List, prices map[string]scryfall.Prices) rankedList {
+	wanted := 0
+	collected := 0
+	var remaining currencyValues
+	lastActivity := list.UpdatedAt
+
+	for _, item := range list.Items {
+		if item.UpdatedAt.After(lastActivity) {
+			lastActivity = item.UpdatedAt
+		}
+		wanted += item.DesiredQuantity
+		collected += item.CollectedQuantity
+
+		if need := item.DesiredQuantity - item.CollectedQuantity; need > 0 {
+			if p, ok := prices[item.ScryfallID]; ok {
+				remaining.add(itemValue(p, item.Treatment, need))
+			}
+		}
+	}
+
+	pct := 0
+	if wanted > 0 {
+		pct = (collected * 100) / wanted
+	}
+
+	tier := listTierEmpty
+	switch {
+	case wanted > 0 && collected < wanted:
+		tier = listTierIncomplete
+	case wanted > 0:
+		tier = listTierComplete
+	}
+
+	return rankedList{
+		item: DashboardListItem{
+			ID:                   list.ID,
+			Name:                 list.Name,
+			TotalCardsWanted:     wanted,
+			TotalCardsCollected:  collected,
+			CompletionPercentage: pct,
+			RemainingValue:       remaining.usd,
+			RemainingValueEUR:    remaining.eur,
+			LastActivityAt:       lastActivity.UTC().Format(time.RFC3339),
+		},
+		lastActivity: lastActivity,
+		tier:         tier,
+	}
+}
+
+// compareRankedLists orders lists by tier, then most recently active, then
+// newest ID.
+func compareRankedLists(a, b rankedList) int {
+	if c := cmp.Compare(a.tier, b.tier); c != 0 {
+		return c
+	}
+	if c := b.lastActivity.Compare(a.lastActivity); c != 0 {
+		return c
+	}
+	return cmp.Compare(b.item.ID, a.item.ID)
 }
 
 func (h *DashboardHandler) loadHealthMetrics(ctx context.Context, db *gorm.DB) DashboardHealth {
@@ -826,6 +873,11 @@ func mergeCardSyncHealth(db *gorm.DB, incremental, full DashboardTaskHealth) Das
 	}
 }
 
+// pickNewerLastRun returns the more recent of the incremental and full sync
+// run times, and whether the full bulk update is the newer one. The scheduler
+// only writes *_last_run on success (see services/scheduler.go), so both
+// inputs are last-successful run times. An unparseable timestamp loses to a
+// parseable one.
 func pickNewerLastRun(incRun, fullRun *string) (*string, bool) {
 	if incRun == nil && fullRun == nil {
 		return nil, false
@@ -888,7 +940,11 @@ func latestCardSyncJobStatus(db *gorm.DB) (string, bool) {
 		models.JobTypeIncrementalCardSync,
 		models.JobTypeBulkDataImport,
 	}).Order("id DESC").Limit(1).Find(&job).Error
-	if err != nil || job.ID == 0 {
+	if err != nil {
+		slog.Warn("failed to load latest card sync job", "component", "dashboard", "error", err)
+		return "", false
+	}
+	if job.ID == 0 {
 		return "", false
 	}
 	switch job.Status {

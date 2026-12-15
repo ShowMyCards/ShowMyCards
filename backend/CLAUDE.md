@@ -182,7 +182,12 @@ Go types are mapped to TypeScript as follows:
 
 ### Dashboard
 
-- `GET /api/dashboard` - Dashboard statistics (total cards, storage locations, etc.)
+- `GET /api/dashboard` - Aggregated dashboard payload (`DashboardResponse`):
+  headline stats, attention items (unassigned cards, over-committed decks,
+  failed backup), the top 5 decks and lists ranked by what needs action, the
+  top 5 cards by unit price per currency, and backup/card-sync/price health
+  derived from scheduler settings
+- `GET /api/dashboard/stats` - Legacy flat statistics (`DashboardStats`)
 
 ### Storage Locations
 
@@ -435,6 +440,16 @@ These types are exported to TypeScript via tygo and used in API responses.
 
 - **StorageLocationWithCount** - Storage location (including `sort_order`) with `card_count`, `item_count`, and `total_value`
 - **BatchUpdateSortOrderItem/Request/Response** - Batch `sort_order` update operations
+
+### Dashboard Types (`api/dashboard.go`)
+
+- **DashboardResponse** - Aggregated payload: `stats`, `attention`, `decks`, `lists`, `top_cards_usd`, `top_cards_eur`, `health`
+- **DashboardSummary** - Headline collection, deck, and list KPIs
+- **DashboardAttention** - Actionable counts (unassigned cards, over-committed decks with `shared_deck_id` when exactly one, `backup_failed`)
+- **DashboardDeckItem / DashboardListItem** - Ranked deck and list rows
+- **DashboardTopCard** - Inventory printing+treatment group ranked by single-copy unit price
+- **DashboardHealth / DashboardTaskHealth** - Backup, merged card sync (incremental + full), and price data freshness
+- **DashboardStats** - Legacy flat statistics for `GET /api/dashboard/stats`
 
 ### List Types (`api/lists.go`)
 
