@@ -28,53 +28,12 @@
 		`;
 		document.body.appendChild(svg);
 	}
-
-	// Compared against lowercased localName: selectors are case-sensitive in
-	// XML documents, so querySelectorAll('foreignobject') never matches.
-	const DANGEROUS_SVG_ELEMENTS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed']);
-	const EVENT_ATTR_PATTERN = /^on/i;
-
-	function sanitizeSvg(raw: string): string | null {
-		try {
-			const parser = new DOMParser();
-			const doc = parser.parseFromString(raw, 'image/svg+xml');
-
-			const parserError = doc.querySelector('parsererror');
-			if (parserError) return null;
-
-			for (const el of [...doc.querySelectorAll('*')]) {
-				if (DANGEROUS_SVG_ELEMENTS.has(el.localName.toLowerCase())) {
-					el.remove();
-				}
-			}
-
-			for (const el of doc.querySelectorAll('*')) {
-				for (const attr of [...el.attributes]) {
-					if (EVENT_ATTR_PATTERN.test(attr.localName)) {
-						el.removeAttributeNode(attr);
-						continue;
-					}
-					// localName covers both `href` and namespaced `xlink:href`.
-					// Only same-document <use> references (#id) are kept.
-					if (attr.localName === 'href') {
-						const isLocalUseRef = el.localName === 'use' && attr.value.trim().startsWith('#');
-						if (!isLocalUseRef) el.removeAttributeNode(attr);
-					}
-				}
-			}
-
-			const svgEl = doc.documentElement;
-			if (svgEl?.localName !== 'svg') return null;
-			return svgEl.outerHTML;
-		} catch {
-			return null;
-		}
-	}
 </script>
 
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
+	import { sanitizeSvg } from '#lib/utils/sanitize-svg.ts';
 
 	interface Props {
 		setCode?: string;
