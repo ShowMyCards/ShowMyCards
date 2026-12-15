@@ -781,16 +781,7 @@ func TestDashboard_UnassignedCardsCount(t *testing.T) {
 func TestDashboard_NonEnglishPriceBackfill(t *testing.T) {
 	app, db := setupDashboardTestApp(t)
 
-	// Add generated columns used by models.GetEnglishPricesByPrint (matches database/client.go).
-	for _, stmt := range []string{
-		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
-	} {
-		if err := db.Exec(stmt).Error; err != nil {
-			t.Fatalf("failed to add generated column: %v", err)
-		}
-	}
+	addPrintLookupColumns(t, db)
 
 	cards := []models.Card{
 		{

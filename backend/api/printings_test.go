@@ -146,15 +146,7 @@ func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *
 	); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
-	for _, stmt := range []string{
-		`ALTER TABLE cards ADD COLUMN set_code TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.set')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN collector_number TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.collector_number')) VIRTUAL`,
-		`ALTER TABLE cards ADD COLUMN lang TEXT GENERATED ALWAYS AS (json_extract(raw_json, '$.lang')) VIRTUAL`,
-	} {
-		if err := db.Exec(stmt).Error; err != nil {
-			t.Fatalf("failed to add generated column: %v", err)
-		}
-	}
+	addPrintLookupColumns(t, db)
 
 	boxA := models.StorageLocation{Name: "Box A", StorageType: models.Box}
 	if err := db.Create(&boxA).Error; err != nil {
