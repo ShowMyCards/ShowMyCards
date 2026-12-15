@@ -31,6 +31,30 @@ function makeCard(id: string, name: string): InventoryCard {
 	} as unknown as InventoryCard;
 }
 
+function makeCards(prefix: string, count: number): InventoryCard[] {
+	return Array.from({ length: count }, (_, i) => makeCard(`${prefix}${i}`, `${prefix} Card ${i}`));
+}
+
+function statValue(container: HTMLElement, title: string): string | undefined {
+	const stat = [...container.querySelectorAll('.stat')].find(
+		(el) => el.querySelector('.stat-title')?.textContent === title
+	);
+	return stat?.querySelector('.stat-value')?.textContent?.trim();
+}
+
+function searchData(
+	cards: InventoryCard[],
+	overrides: { has_more?: boolean; total_cards?: number } = {}
+) {
+	return {
+		data: cards,
+		page: 1,
+		total_cards: overrides.total_cards ?? cards.length,
+		has_more: overrides.has_more ?? false,
+		warnings: []
+	};
+}
+
 function makeData(overrides: Partial<PageData> = {}): PageData {
 	return {
 		storageLocations: [],
@@ -141,5 +165,85 @@ describe('/search/+page.svelte', () => {
 
 		await expect.element(page.getByPlaceholder('Search for cards...')).toHaveValue('bolt');
 		expect(page.getByText('Results Found').query()).toBeNull();
+	});
+
+	describe('load more (#111)', () => {
+		it('shows the per-page count rather than every loaded card', async () => {
+			const { container } = await render(Page, {
+				data: makeData({
+					search: { query: 'c:g', data: searchData(makeCards('a', 30)) }
+				})
+			});
+
+			await expect.element(page.getByText('Results Found')).toBeInTheDocument();
+			expect(statValue(container, 'Displaying')).toBe('24');
+		});
+
+		it('hides the button when Scryfall has no more pages', async () => {
+			await render(Page, {
+				data: makeData({ search: { query: 'sol ring', data: searchData(makeCards('a', 3)) } })
+			});
+
+			await expect.element(page.getByText('All results loaded')).toBeInTheDocument();
+			expect(page.getByRole('button', { name: 'Load more results' }).query()).toBeNull();
+		});
+
+		it('fetches the next Scryfall page and appends its cards', async () => {
+			const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						data: [...makeCards('b', 2), makeCard('a0', 'a Card 0')],
+						page: 2,
+						total_cards: 5,
+						has_more: false,
+						warnings: []
+					}),
+					{ status: 200 }
+				)
+			);
+			const { container } = await render(Page, {
+				data: makeData({
+					lang: 'de',
+					search: {
+						query: 'c:g',
+						data: searchData(makeCards('a', 3), { has_more: true, total_cards: 5 })
+					}
+				})
+			});
+
+			await expect.element(page.getByText('3 of 5 results loaded')).toBeInTheDocument();
+			await page.getByRole('button', { name: 'Load more results' }).click();
+
+			await expect.element(page.getByText('b Card 1').first()).toBeInTheDocument();
+			const url = new URL(String(fetchSpy.mock.calls[0][0]), 'http://localhost');
+			expect(url.pathname).toBe('/api/search');
+			expect(url.searchParams.get('q')).toBe('c:g');
+			expect(url.searchParams.get('page')).toBe('2');
+			expect(url.searchParams.get('lang')).toBe('de');
+			// The duplicate a0 from page 2 is dropped: 3 + 2 new cards.
+			expect(statValue(container, 'Displaying')).toBe('5');
+			expect(page.getByRole('button', { name: 'Load more results' }).query()).toBeNull();
+			vi.restoreAllMocks();
+		});
+
+		it('shows an error and keeps the button when loading fails', async () => {
+			vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+				new Response(JSON.stringify({ error: 'failed to search cards' }), { status: 503 })
+			);
+			await render(Page, {
+				data: makeData({
+					search: {
+						query: 'c:g',
+						data: searchData(makeCards('a', 3), { has_more: true, total_cards: 5 })
+					}
+				})
+			});
+
+			await page.getByRole('button', { name: 'Load more results' }).click();
+
+			await expect.element(page.getByRole('button', { name: 'Load more results' })).toBeEnabled();
+			expect(page.getByText('3 of 5 results loaded').query()).not.toBeNull();
+			vi.restoreAllMocks();
+		});
 	});
 });
