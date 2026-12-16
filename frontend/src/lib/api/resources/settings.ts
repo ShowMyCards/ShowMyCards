@@ -21,7 +21,7 @@ export interface UpdateSettingsRequest {
  *
  * @example
  * ```ts
- * import { settingsApi } from '#lib/api/index.ts';
+ * import { settingsApi } from '#lib/api/resources/settings';
  *
  * // Get all settings
  * const settings = await settingsApi.get();
