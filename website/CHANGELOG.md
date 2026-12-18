@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.4](https://github.com/ShowMyCards/ShowMyCards/compare/website-v0.0.3...website-v0.0.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** resolve Go and css-what security advisories ([#246](https://github.com/ShowMyCards/ShowMyCards/issues/246)) ([4936e94](https://github.com/ShowMyCards/ShowMyCards/commit/4936e94687888c7ea25f4f0726588f02b78e7131))
+
 ## [0.0.3](https://github.com/ShowMyCards/ShowMyCards/compare/website-v0.0.2...website-v0.0.3) (2026-11-17)
 
 
