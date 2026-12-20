@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -186,6 +187,14 @@ func TestSetGetIcon_ValidCode(t *testing.T) {
 	contentType := resp.Header.Get("Content-Type")
 	if contentType != "image/svg+xml" {
 		t.Errorf("expected content type %q, got %q", "image/svg+xml", contentType)
+	}
+
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'none'") {
+		t.Errorf("expected sandboxing CSP on icon response, got %q", csp)
+	}
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("expected X-Content-Type-Options nosniff, got %q", got)
 	}
 }
 

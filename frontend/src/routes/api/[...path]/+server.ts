@@ -19,7 +19,9 @@ const RESPONSE_HEADERS_TO_FORWARD = [
 	'content-disposition',
 	'cache-control',
 	'etag',
-	'last-modified'
+	'last-modified',
+	'content-security-policy',
+	'x-content-type-options'
 ];
 
 const REQUEST_HEADERS_TO_FORWARD = [

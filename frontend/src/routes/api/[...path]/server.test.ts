@@ -174,7 +174,9 @@ describe('catch-all proxy: response headers', () => {
 		['content-disposition', 'attachment; filename="export.json"'],
 		['cache-control', 'no-store'],
 		['etag', '"abc123"'],
-		['last-modified', 'Wed, 21 Oct 2026 07:28:00 GMT']
+		['last-modified', 'Wed, 21 Oct 2026 07:28:00 GMT'],
+		['content-security-policy', "default-src 'none'; sandbox"],
+		['x-content-type-options', 'nosniff']
 	])('forwards %s', async (header, value) => {
 		const fetchMock = mockFetch(new Response(null, { headers: { [header]: value } }));
 		const response = await call('GET', makeEvent({ path: 'jobs' }, fetchMock));
