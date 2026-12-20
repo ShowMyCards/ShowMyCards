@@ -57,7 +57,13 @@ func (h *SymbolHandler) GetSVG(c fiber.Ctx) error {
 		return utils.ReturnError(c, fiber.StatusNotFound, "symbol svg not found")
 	}
 
+	// The SVG is third-party content served from our origin. If someone opens
+	// this URL directly, the sandbox CSP stops any embedded script from
+	// running with access to the app's API. It has no effect when the symbol
+	// is loaded as an <img>.
 	c.Set("Content-Type", "image/svg+xml")
+	c.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	c.Set("X-Content-Type-Options", "nosniff")
 	c.Set("Cache-Control", "public, max-age=86400")
 	return c.SendString(symbol.SVG)
 }

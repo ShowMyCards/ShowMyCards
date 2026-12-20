@@ -118,6 +118,8 @@
 		width: 2em;
 		height: 2em;
 		vertical-align: middle;
+		/* The icon is third-party SVG: keep it from painting outside its box. */
+		overflow: hidden;
 	}
 
 	.set-icon :global(svg) {
