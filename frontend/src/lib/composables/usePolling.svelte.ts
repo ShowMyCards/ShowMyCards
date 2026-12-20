@@ -8,13 +8,11 @@
  * ```ts
  * const polling = usePolling(
  *   async () => {
- *     const data = await jobsApi.get(jobId);
- *     updateJobState(data);
+ *     banners = await bannersApi.list();
  *   },
  *   {
- *     interval: 3000,
- *     enabled: true,
- *     stopCondition: () => job.status === 'completed'
+ *     interval: 30000,
+ *     enabled: true
  *   }
  * );
  *
