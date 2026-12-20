@@ -6,7 +6,6 @@ import (
 	"backend/utils"
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -27,42 +26,8 @@ func (h *SearchHandler) Printings(c fiber.Ctx) error {
 	}
 
 	ctx := c.RequestCtx()
-	explicitLang := strings.TrimSpace(c.Query("lang"))
-
-	defaultSearch, err := h.settingsService.Get(ctx, "scryfall_default_search")
-	if err != nil {
-		slog.Warn("failed to get scryfall_default_search setting", "component", "search", "error", err)
-		defaultSearch = ""
-	}
-
-	defaultLang, err := h.settingsService.Get(ctx, "scryfall_default_language")
-	if err != nil {
-		slog.Warn("failed to get scryfall_default_language setting", "component", "search", "error", err)
-		defaultLang = ""
-	}
-
-	query := "oracleid:" + oracleID
-	if defaultSearch != "" {
-		query = query + " " + defaultSearch
-	}
-	query = applyLanguage(query, explicitLang, defaultLang)
-
-	searchRes, err := h.client.SearchWithOptions(ctx, query, scryfall.SearchOptions{
-		Page:       1,
-		UniqueMode: goscryfall.UniqueModePrints,
-	})
-	var catalogCards []goscryfall.Card
-	scryfallFailed := false
-	if err != nil {
-		var scryfallErr *goscryfall.Error
-		if !errors.As(err, &scryfallErr) || scryfallErr.Status != fiber.StatusNotFound {
-			scryfallFailed = true
-			slog.Warn("scryfall printings search failed; falling back to local inventory",
-				"component", "search", "oracle_id", oracleID, "query", query, "error", err)
-		}
-	} else {
-		catalogCards = searchRes.Cards
-	}
+	query := h.scopedQuery(ctx, "oracleid:"+oracleID, strings.TrimSpace(c.Query("lang")))
+	catalogCards, scryfallOK := h.catalogPrintings(ctx, oracleID, query)
 
 	db := h.db.WithContext(ctx)
 	var allInventory []models.Inventory
@@ -71,46 +36,44 @@ func (h *SearchHandler) Printings(c fiber.Ctx) error {
 			"Failed to fetch inventory items", "inventory lookup failed", err)
 	}
 
-	merged, err := h.mergeOwnedPrintings(ctx, db, oracleID, catalogCards, allInventory, !scryfallFailed)
+	merged, err := h.mergeOwnedPrintings(ctx, db, oracleID, catalogCards, allInventory, scryfallOK)
 	if err != nil {
 		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
 			"Failed to load owned printings", "owned printings lookup failed", err)
 	}
-
-	cards := make([]EnhancedCardResult, len(merged))
-	for i, card := range merged {
-		if card.OracleID == "" {
-			card.OracleID = oracleID
-		}
-		cards[i] = EnhancedCardResult{
-			CardResult: BuildCardResult(card),
-			Inventory:  buildOracleInventoryData(card.ID, allInventory),
+	for i := range merged {
+		if merged[i].OracleID == "" {
+			merged[i].OracleID = oracleID
 		}
 	}
 
-	ptrs := make([]*CardResult, len(cards))
-	for i := range cards {
-		ptrs[i] = &cards[i].CardResult
-	}
-	BackfillEnglishPrices(db, ptrs)
-
-	availability, err := h.allocation.ComputeAvailability(ctx)
+	results, err := h.inventoryCards(ctx, merged, map[string][]models.Inventory{oracleID: allInventory})
 	if err != nil {
 		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
 			"Failed to compute deck availability", "allocation service failed", err)
 	}
 
-	deck := newDeckAvailability(availability.OracleAvailabilityFor(oracleID))
-
-	results := make([]InventoryCard, len(cards))
-	for i := range cards {
-		results[i] = InventoryCard{
-			EnhancedCardResult: cards[i],
-			Deck:               deck,
-		}
-	}
-
 	return c.JSON(results)
+}
+
+// catalogPrintings runs the printings search for oracleID. A search that
+// matches nothing yields no cards and ok. Any other failure is logged and
+// yields !ok: the caller then uses only local data and skips per-card Scryfall
+// lookups.
+func (h *SearchHandler) catalogPrintings(ctx context.Context, oracleID, query string) (cards []goscryfall.Card, ok bool) {
+	res, err := h.client.SearchWithOptions(ctx, query, scryfall.SearchOptions{
+		Page:       1,
+		UniqueMode: goscryfall.UniqueModePrints,
+	})
+	if err == nil {
+		return res.Cards, true
+	}
+	if _, notFound := scryfallNotFound(err); notFound {
+		return nil, true
+	}
+	slog.Warn("scryfall printings search failed; falling back to local inventory",
+		"component", "search", "oracle_id", oracleID, "query", query, "error", err)
+	return nil, false
 }
 
 // mergeOwnedPrintings places every owned printing (quantity > 0) ahead of
