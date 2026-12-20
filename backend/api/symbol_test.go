@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -107,6 +108,14 @@ func TestSymbolGetSVG_Found(t *testing.T) {
 
 	if ct := resp.Header.Get("Content-Type"); ct != "image/svg+xml" {
 		t.Errorf("expected content type %q, got %q", "image/svg+xml", ct)
+	}
+
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'none'") {
+		t.Errorf("expected sandboxing CSP on symbol response, got %q", csp)
+	}
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("expected X-Content-Type-Options nosniff, got %q", got)
 	}
 
 	body, _ := io.ReadAll(resp.Body)
