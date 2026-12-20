@@ -56,7 +56,7 @@ func setupSetDataServiceTest(t *testing.T, lister SetLister) (*SetDataService, *
 	dataDir := t.TempDir()
 	jobService := NewJobService(db)
 	settingsService := NewSettingsService(db)
-	service := NewSetDataService(db, jobService, settingsService, lister, dataDir)
+	service := NewSetDataService(db, jobService, lister, dataDir)
 
 	return service, jobService, settingsService, db, dataDir
 }
@@ -64,11 +64,14 @@ func setupSetDataServiceTest(t *testing.T, lister SetLister) (*SetDataService, *
 func runSetImport(t *testing.T, service *SetDataService) (*models.Job, error) {
 	t.Helper()
 	ctx := context.Background()
-	job, err := service.CreateImportJob(ctx)
+	job, err := service.jobService.Create(ctx, models.JobTypeSetDataImport, "{}")
 	if err != nil {
-		t.Fatalf("CreateImportJob failed: %v", err)
+		t.Fatalf("failed to create job: %v", err)
 	}
-	importErr := service.DownloadAndImport(ctx, job.ID)
+	scheduler := NewScheduler(nil, nil, service, nil, service.jobService, NewSettingsService(service.db), nil)
+	importErr := runJobSync(t, ctx, scheduler, "set_data_update", job.ID, func(ctx context.Context, jobID uint) (any, error) {
+		return nil, service.DownloadAndImport(ctx, jobID)
+	})
 	updatedJob, err := service.jobService.Get(ctx, job.ID)
 	if err != nil {
 		t.Fatalf("Get failed: %v", err)
