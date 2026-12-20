@@ -54,4 +54,4 @@ export interface SearchResponse extends Omit<Generated.SearchResponse, 'data'> {
 }
 
 // Re-export other generated types as-is
-export type { CardResult, CardPrices, EvaluateRequest, DeckAvailability } from './api';
+export type { CardResult, CardPrices, EvaluateRequest } from './api';

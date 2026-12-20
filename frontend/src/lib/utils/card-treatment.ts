@@ -176,3 +176,11 @@ export function getAvailableTreatments(
 		name: getCardTreatmentName(finishes, frameEffects, finish, promoTypes)
 	}));
 }
+
+/**
+ * Determine if a treatment represents a foil card
+ */
+export function isFoilTreatment(treatment: string): boolean {
+	const lowerTreatment = treatment.toLowerCase();
+	return lowerTreatment !== 'nonfoil' && lowerTreatment !== 'glossy';
+}

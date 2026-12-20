@@ -18,7 +18,7 @@ export interface SearchParams {
  *
  * @example
  * ```ts
- * import { searchApi } from '#lib/api/index.ts';
+ * import { searchApi } from '#lib/api/resources/search';
  *
  * // Search for cards
  * const results = await searchApi.cards({ q: 'lightning bolt', page: 1 });

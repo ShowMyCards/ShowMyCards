@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getCardTreatmentName, getAvailableTreatments } from './card-treatment';
+import { getCardTreatmentName, getAvailableTreatments, isFoilTreatment } from './card-treatment';
 
 describe('getCardTreatmentName', () => {
 	describe('base finishes without frame effects', () => {
@@ -331,5 +331,32 @@ describe('getAvailableTreatments', () => {
 			{ key: 'nonfoil', name: 'Extended Art' },
 			{ key: 'foil', name: 'Extended Art - Foil' }
 		]);
+	});
+});
+
+describe('isFoilTreatment', () => {
+	it('should return true for foil treatments', () => {
+		expect(isFoilTreatment('foil')).toBe(true);
+		expect(isFoilTreatment('etched')).toBe(true);
+	});
+
+	it('should return false for nonfoil', () => {
+		expect(isFoilTreatment('nonfoil')).toBe(false);
+	});
+
+	it('should return false for glossy', () => {
+		expect(isFoilTreatment('glossy')).toBe(false);
+	});
+
+	it('should be case-insensitive', () => {
+		expect(isFoilTreatment('FOIL')).toBe(true);
+		expect(isFoilTreatment('NonFoil')).toBe(false);
+		expect(isFoilTreatment('GLOSSY')).toBe(false);
+	});
+
+	it('should count an empty treatment as foil', () => {
+		// An empty treatment means "any finish" (see DeckView's isFoil guard);
+		// callers that must distinguish it check for emptiness first.
+		expect(isFoilTreatment('')).toBe(true);
 	});
 });
