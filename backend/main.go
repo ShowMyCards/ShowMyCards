@@ -72,8 +72,8 @@ func main() {
 	jobService := services.NewJobService(dbClient.DB)
 	bulkDataService := services.NewBulkDataService(dbClient.DB, jobService, settingsService)
 	incrementalSyncService := services.NewIncrementalSyncService(dbClient.DB, jobService, settingsService, scryfallClient, bulkDataService)
-	setDataService := services.NewSetDataService(dbClient.DB, jobService, settingsService, scryfallClient, dataDir)
-	symbolDataService := services.NewSymbolDataService(dbClient.DB, jobService, settingsService, scryfallClient)
+	setDataService := services.NewSetDataService(dbClient.DB, jobService, scryfallClient, dataDir)
+	symbolDataService := services.NewSymbolDataService(dbClient.DB, jobService, scryfallClient)
 	// The data handler doubles as the in-process exporter for the backup job,
 	// keeping the backup payload identical to the /data/export download.
 	exporter := api.NewDataHandler(dbClient.DB)
@@ -97,24 +97,12 @@ func main() {
 		slog.Info("cancelled stale jobs from previous run", "count", cancelledCount)
 	}
 
-	// Trigger initial bulk data import if no data exists
-	if err := bulkDataService.TriggerInitialImport(ctx); err != nil {
-		slog.Warn("failed to trigger initial import", "error", err)
-	}
-
-	// Trigger initial set data import if no data exists
-	if err := setDataService.TriggerInitialImport(ctx); err != nil {
-		slog.Warn("failed to trigger initial set import", "error", err)
-	}
-
-	// Trigger initial symbol data import if no data exists
-	if err := symbolDataService.TriggerInitialImport(ctx); err != nil {
-		slog.Warn("failed to trigger initial symbol import", "error", err)
-	}
-
 	// The scheduler is built before the server so its task registry can back
 	// the scheduler API.
 	scheduler := services.NewScheduler(bulkDataService, incrementalSyncService, setDataService, symbolDataService, jobService, settingsService, backupService)
+
+	// Import cards, sets and symbols straight away on a fresh install
+	scheduler.RunInitialImports(ctx)
 
 	// Initialize server with database, scryfall clients, and services
 	srv := server.NewServer(ctx, dbClient, scryfallClient, settingsService, jobService, scheduler, dataDir)

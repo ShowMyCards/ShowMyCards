@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -31,7 +32,7 @@ func setupSchedulerTest(t *testing.T) (*Scheduler, *BulkDataService, *JobService
 	}
 	sqlDB.SetMaxOpenConns(1)
 
-	if err := db.AutoMigrate(&models.Job{}, &models.Setting{}, &models.Card{}, &models.Set{}); err != nil {
+	if err := db.AutoMigrate(&models.Job{}, &models.Setting{}, &models.Card{}, &models.Set{}, &models.Symbol{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -43,12 +44,24 @@ func setupSchedulerTest(t *testing.T) (*Scheduler, *BulkDataService, *JobService
 		t.Fatalf("failed to create scryfall client: %v", err)
 	}
 	incrementalSyncService := NewIncrementalSyncService(db, jobService, settingsService, scryfallClient, bulkDataService)
-	setDataService := NewSetDataService(db, jobService, settingsService, scryfallClient, t.TempDir())
-	symbolDataService := NewSymbolDataService(db, jobService, settingsService, scryfallClient)
+	setDataService := NewSetDataService(db, jobService, scryfallClient, t.TempDir())
+	symbolDataService := NewSymbolDataService(db, jobService, scryfallClient)
 	backupService := NewBackupService(stubExporter{}, settingsService, t.TempDir())
 	scheduler := NewScheduler(bulkDataService, incrementalSyncService, setDataService, symbolDataService, jobService, settingsService, backupService)
 
 	return scheduler, bulkDataService, jobService, settingsService, db
+}
+
+// runJobSync runs fn as taskName's job the way runAsJob does, but in the
+// calling goroutine, so tests can assert on the recorded outcome straight away.
+func runJobSync(t *testing.T, ctx context.Context, s *Scheduler, taskName string, jobID uint, fn jobFunc) error {
+	t.Helper()
+	task, ok := s.task(taskName)
+	if !ok {
+		t.Fatalf("unknown task %q", taskName)
+	}
+	s.beginJob(ctx, task, jobID)
+	return s.finishJob(ctx, task, jobID, fn)
 }
 
 // NewScheduler tests
@@ -862,5 +875,143 @@ func TestScheduler_TaskExtrasAreValidSettings(t *testing.T) {
 				t.Errorf("task %s: extra %s has unknown kind %q", task.Name, extra.Key, extra.Kind)
 			}
 		}
+	}
+}
+
+// stubTaskRuns replaces every task's Run func so tests can start tasks without
+// reaching Scryfall. It returns the names of the tasks started, in order.
+func stubTaskRuns(s *Scheduler) *[]string {
+	var started []string
+	for i := range s.tasks {
+		name := s.tasks[i].Name
+		s.tasks[i].Run = func(context.Context) (uint, error) {
+			started = append(started, name)
+			return uint(len(started)), nil
+		}
+	}
+	return &started
+}
+
+func TestScheduler_RunInitialImports(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, db *gorm.DB, jobService *JobService)
+		want  []string
+	}{
+		{
+			name: "fresh install starts every import",
+			want: []string{"bulk_data_update", "set_data_update", "symbol_data_update"},
+		},
+		{
+			name: "existing cards skip the bulk import",
+			setup: func(t *testing.T, db *gorm.DB, _ *JobService) {
+				if err := db.Create(&models.Card{ScryfallID: "existing", OracleID: "oracle", RawJSON: `{"id":"existing"}`}).Error; err != nil {
+					t.Fatalf("failed to seed card: %v", err)
+				}
+			},
+			want: []string{"set_data_update", "symbol_data_update"},
+		},
+		{
+			name: "an active job is not duplicated",
+			setup: func(t *testing.T, _ *gorm.DB, jobService *JobService) {
+				if _, err := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}"); err != nil {
+					t.Fatalf("failed to create job: %v", err)
+				}
+			},
+			want: []string{"set_data_update", "symbol_data_update"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scheduler, _, jobService, _, db := setupSchedulerTest(t)
+			if tt.setup != nil {
+				tt.setup(t, db, jobService)
+			}
+			started := stubTaskRuns(scheduler)
+
+			scheduler.RunInitialImports(context.Background())
+
+			if !slices.Equal(*started, tt.want) {
+				t.Errorf("started = %v, want %v", *started, tt.want)
+			}
+		})
+	}
+}
+
+func TestScheduler_FinishJob_RecordsOutcomeForEveryTask(t *testing.T) {
+	tests := []struct {
+		name        string
+		run         func(cancel context.CancelFunc) jobFunc
+		wantStatus  string
+		wantJob     models.JobStatus
+		wantLastRun bool
+	}{
+		{
+			name: "success",
+			run: func(context.CancelFunc) jobFunc {
+				return func(context.Context, uint) (any, error) { return nil, nil }
+			},
+			wantStatus:  TaskStatusSuccess,
+			wantJob:     models.JobStatusCompleted,
+			wantLastRun: true,
+		},
+		{
+			name: "failure",
+			run: func(context.CancelFunc) jobFunc {
+				return func(context.Context, uint) (any, error) { return nil, errors.New("import exploded") }
+			},
+			wantStatus: TaskStatusFailed,
+			wantJob:    models.JobStatusFailed,
+		},
+		{
+			// A cancelled run (e.g. shutdown) must still persist its failure
+			// rather than leave the job and task in progress.
+			name: "cancelled",
+			run: func(cancel context.CancelFunc) jobFunc {
+				return func(ctx context.Context, _ uint) (any, error) {
+					cancel()
+					return nil, ctx.Err()
+				}
+			},
+			wantStatus: TaskStatusFailed,
+			wantJob:    models.JobStatusFailed,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scheduler, _, jobService, settingsService, _ := setupSchedulerTest(t)
+
+			for _, task := range scheduler.Tasks() {
+				ctx, cancel := context.WithCancel(context.Background())
+				job, err := jobService.Create(ctx, task.JobType, "{}")
+				if err != nil {
+					t.Fatalf("%s: failed to create job: %v", task.Name, err)
+				}
+
+				runErr := runJobSync(t, ctx, scheduler, task.Name, job.ID, tt.run(cancel))
+				cancel()
+				if (runErr == nil) != (tt.wantJob == models.JobStatusCompleted) {
+					t.Errorf("%s: unexpected run error %v", task.Name, runErr)
+				}
+
+				bg := context.Background()
+				got, err := jobService.Get(bg, job.ID)
+				if err != nil {
+					t.Fatalf("%s: failed to get job: %v", task.Name, err)
+				}
+				if got.Status != tt.wantJob {
+					t.Errorf("%s: job status = %q, want %q", task.Name, got.Status, tt.wantJob)
+				}
+				if status, _ := settingsService.Get(bg, task.LastStatusKey()); status != tt.wantStatus {
+					t.Errorf("%s: %s = %q, want %q", task.Name, task.LastStatusKey(), status, tt.wantStatus)
+				}
+				lastRun, _ := settingsService.GetTime(bg, task.LastRunKey())
+				if (lastRun != nil) != tt.wantLastRun {
+					t.Errorf("%s: %s = %v, want set=%v", task.Name, task.LastRunKey(), lastRun, tt.wantLastRun)
+				}
+			}
+		})
 	}
 }

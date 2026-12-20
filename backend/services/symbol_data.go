@@ -23,21 +23,19 @@ import (
 // symbol's SVG, and upserts the cached SVG content into SQLite keyed by a
 // normalized symbol code.
 type SymbolDataService struct {
-	db              *gorm.DB
-	jobService      *JobService
-	settingsService *SettingsService
-	scryfallClient  *scryfallclient.Client
-	httpClient      *http.Client
+	db             *gorm.DB
+	jobService     *JobService
+	scryfallClient *scryfallclient.Client
+	httpClient     *http.Client
 }
 
 // NewSymbolDataService creates a new symbol data service
-func NewSymbolDataService(db *gorm.DB, jobService *JobService, settingsService *SettingsService, scryfallClient *scryfallclient.Client) *SymbolDataService {
+func NewSymbolDataService(db *gorm.DB, jobService *JobService, scryfallClient *scryfallclient.Client) *SymbolDataService {
 	return &SymbolDataService{
-		db:              db,
-		jobService:      jobService,
-		settingsService: settingsService,
-		scryfallClient:  scryfallClient,
-		httpClient:      &http.Client{Timeout: 30 * time.Second},
+		db:             db,
+		jobService:     jobService,
+		scryfallClient: scryfallClient,
+		httpClient:     &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
@@ -51,11 +49,6 @@ type SymbolJobMetadata struct {
 	FailureExamples  []string `json:"failure_examples"`
 }
 
-// CreateImportJob creates a new job for symbol data import
-func (s *SymbolDataService) CreateImportJob(ctx context.Context) (*models.Job, error) {
-	return s.jobService.Create(ctx, models.JobTypeSymbolDataImport, "{}")
-}
-
 // HasSymbolData checks if symbol data exists in the database
 func (s *SymbolDataService) HasSymbolData() (bool, error) {
 	var count int64
@@ -65,82 +58,10 @@ func (s *SymbolDataService) HasSymbolData() (bool, error) {
 	return count > 0, nil
 }
 
-// TriggerInitialImport triggers an initial symbol data import if no data exists
-func (s *SymbolDataService) TriggerInitialImport(ctx context.Context) error {
-	hasData, err := s.HasSymbolData()
-	if err != nil {
-		return fmt.Errorf("failed to check for existing symbol data: %w", err)
-	}
-
-	if hasData {
-		slog.Info("symbol data already exists, skipping initial import")
-		return nil
-	}
-
-	slog.Info("no symbol data found, triggering initial import")
-
-	job, err := s.CreateImportJob(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to create initial symbol import job: %w", err)
-	}
-
-	slog.Info("initial symbol import job created", "job_id", job.ID)
-
-	// Record that an import was just triggered so the scheduler's catch-up
-	// doesn't create a duplicate job before this one finishes.
-	if err := s.settingsService.SetTime(ctx, "symbol_data_update_last_run", time.Now()); err != nil {
-		slog.Warn("failed to record initial symbol import time", "error", err)
-	}
-
-	go func() {
-		if err := s.DownloadAndImport(ctx, job.ID); err != nil {
-			slog.Error("initial symbol data import failed", "error", err)
-		} else {
-			slog.Info("initial symbol data import completed successfully")
-		}
-	}()
-
-	return nil
-}
-
-// DownloadAndImport downloads and imports symbol data from Scryfall
+// DownloadAndImport downloads and imports symbol data from Scryfall into
+// the given job, writing progress to the job's metadata. It does not manage
+// the job's lifecycle or the task's settings: the scheduler does that.
 func (s *SymbolDataService) DownloadAndImport(ctx context.Context, jobID uint) error {
-	if err := s.jobService.Start(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to start job: %w", err)
-	}
-
-	if err := s.settingsService.Set(ctx, "symbol_data_update_last_status", "in_progress"); err != nil {
-		slog.Warn("failed to update status setting", "error", err)
-	}
-
-	if err := s.downloadAndImportInternal(ctx, jobID); err != nil {
-		if failErr := s.jobService.Fail(ctx, jobID, err.Error()); failErr != nil {
-			slog.Error("failed to mark job as failed", "job_id", jobID, "error", failErr)
-		}
-		if setErr := s.settingsService.Set(ctx, "symbol_data_update_last_status", "failed"); setErr != nil {
-			slog.Warn("failed to update status setting", "key", "symbol_data_update_last_status", "error", setErr)
-		}
-		if setErr := s.settingsService.SetTime(ctx, "symbol_data_update_last_run", time.Now()); setErr != nil {
-			slog.Warn("failed to update time setting", "key", "symbol_data_update_last_run", "error", setErr)
-		}
-		return err
-	}
-
-	if err := s.jobService.Complete(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to complete job: %w", err)
-	}
-
-	if setErr := s.settingsService.Set(ctx, "symbol_data_update_last_status", "success"); setErr != nil {
-		slog.Warn("failed to update status setting", "key", "symbol_data_update_last_status", "error", setErr)
-	}
-	if setErr := s.settingsService.SetTime(ctx, "symbol_data_update_last_run", time.Now()); setErr != nil {
-		slog.Warn("failed to update time setting", "key", "symbol_data_update_last_run", "error", setErr)
-	}
-
-	return nil
-}
-
-func (s *SymbolDataService) downloadAndImportInternal(ctx context.Context, jobID uint) error {
 	// Step 1: Fetch symbols from Scryfall
 	s.updateJobMetadata(ctx, jobID, SymbolJobMetadata{Phase: "fetching"})
 
