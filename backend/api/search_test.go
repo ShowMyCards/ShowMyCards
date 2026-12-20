@@ -60,12 +60,21 @@ func (s *searchCardSource) FuzzyName(_ context.Context, name string) (string, er
 // the given fake card source.
 func setupSearchTestApp(t *testing.T, source cardSource) *fiber.App {
 	t.Helper()
+	app, _ := setupSearchTestAppWithSettings(t, source)
+	return app
+}
+
+// setupSearchTestAppWithSettings is setupSearchTestApp, also returning the
+// settings service so a test can change saved search settings.
+func setupSearchTestAppWithSettings(t *testing.T, source cardSource) (*fiber.App, *services.SettingsService) {
+	t.Helper()
 	db := newCardTestDB(t)
-	handler := NewSearchHandler(source, db, services.NewSettingsService(db))
+	settings := services.NewSettingsService(db)
+	handler := NewSearchHandler(source, db, settings)
 	app := fiber.New()
 	app.Get("/api/search", handler.Search)
 	app.Get("/api/search/autocomplete", handler.Autocomplete)
-	return app
+	return app, settings
 }
 
 func doSearch(t *testing.T, app *fiber.App, target string) *http.Response {
@@ -459,3 +468,69 @@ func TestApplyLanguage(t *testing.T) {
 }
 
 // fiber:context-methods migrated
+
+func setSearchSettings(t *testing.T, settings *services.SettingsService, kv map[string]string) {
+	t.Helper()
+	for k, v := range kv {
+		if err := settings.Set(context.Background(), k, v); err != nil {
+			t.Fatalf("failed to set %s: %v", k, err)
+		}
+	}
+}
+
+func TestSearch_UsesSettingsDefaults(t *testing.T) {
+	cases := []struct {
+		name   string
+		target string
+		want   string
+	}{
+		{name: "saved defaults", target: "/api/search?q=bolt", want: "bolt -is:digital l:ja"},
+		{name: "explicit lang overrides saved default", target: "/api/search?q=bolt&lang=en", want: "bolt -is:digital l:en"},
+		{name: "typed lang clause wins", target: "/api/search?q=bolt+lang:de", want: "bolt lang:de -is:digital"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &searchCardSource{}
+			app, settings := setupSearchTestAppWithSettings(t, source)
+			setSearchSettings(t, settings, map[string]string{
+				"scryfall_default_search":   "-is:digital",
+				"scryfall_default_language": "ja",
+			})
+
+			resp := doSearch(t, app, tc.target)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+			}
+			if source.lastQuery != tc.want {
+				t.Errorf("query = %q, want %q", source.lastQuery, tc.want)
+			}
+		})
+	}
+}
+
+func TestSearch_UniqueMode(t *testing.T) {
+	cases := []struct {
+		setting string
+		want    goscryfall.UniqueMode
+	}{
+		{setting: "cards", want: goscryfall.UniqueModeCards},
+		{setting: "art", want: goscryfall.UniqueModeArt},
+		{setting: "Prints", want: goscryfall.UniqueModePrints},
+		{setting: "bogus", want: goscryfall.UniqueModeCards},
+	}
+	for _, tc := range cases {
+		t.Run(tc.setting, func(t *testing.T) {
+			source := &searchCardSource{}
+			app, settings := setupSearchTestAppWithSettings(t, source)
+			setSearchSettings(t, settings, map[string]string{"scryfall_unique_mode": tc.setting})
+
+			resp := doSearch(t, app, "/api/search?q=bolt")
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+			}
+			if source.lastOpts.UniqueMode != tc.want {
+				t.Errorf("unique mode = %q, want %q", source.lastOpts.UniqueMode, tc.want)
+			}
+		})
+	}
+}

@@ -53,11 +53,6 @@ func NewBulkDataService(db *gorm.DB, jobService *JobService, settingsService *Se
 	}
 }
 
-// CreateImportJob creates a new job for bulk data import
-func (s *BulkDataService) CreateImportJob(ctx context.Context) (*models.Job, error) {
-	return s.jobService.Create(ctx, models.JobTypeBulkDataImport, "{}")
-}
-
 // HasBulkData checks if bulk card data exists in the database
 func (s *BulkDataService) HasBulkData() (bool, error) {
 	var count int64
@@ -65,47 +60,6 @@ func (s *BulkDataService) HasBulkData() (bool, error) {
 		return false, err
 	}
 	return count > 0, nil
-}
-
-// TriggerInitialImport triggers an initial bulk data import if no data exists
-func (s *BulkDataService) TriggerInitialImport(ctx context.Context) error {
-	// Check if bulk data already exists
-	hasData, err := s.HasBulkData()
-	if err != nil {
-		return fmt.Errorf("failed to check for existing bulk data: %w", err)
-	}
-
-	if hasData {
-		slog.Info("bulk data already exists, skipping initial import")
-		return nil
-	}
-
-	slog.Info("no bulk data found, triggering initial import")
-
-	// Create and start import job
-	job, err := s.CreateImportJob(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to create initial import job: %w", err)
-	}
-
-	slog.Info("initial import job created", "job_id", job.ID)
-
-	// Record that an import was just triggered so the scheduler's catch-up
-	// doesn't create a duplicate job before this one finishes.
-	if err := s.settingsService.SetTime(ctx, "bulk_data_update_last_run", time.Now()); err != nil {
-		slog.Warn("failed to record initial import time", "error", err)
-	}
-
-	// Run import in background with context
-	go func() {
-		if err := s.DownloadAndImport(ctx, job.ID); err != nil {
-			slog.Error("initial bulk data import failed", "error", err)
-		} else {
-			slog.Info("initial bulk data import completed successfully")
-		}
-	}()
-
-	return nil
 }
 
 // BulkDataInfo represents a bulk data file from Scryfall's API.
@@ -162,51 +116,10 @@ type BulkImportResult struct {
 	DeckResort      DeckResortOutcome
 }
 
-// DownloadAndImport downloads and imports bulk data from Scryfall with context support
+// DownloadAndImport downloads and imports bulk data from Scryfall into
+// the given job, writing progress to the job's metadata. It does not manage
+// the job's lifecycle or the task's settings: the scheduler does that.
 func (s *BulkDataService) DownloadAndImport(ctx context.Context, jobID uint) error {
-	// Update job status to in progress
-	if err := s.jobService.Start(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to start job: %w", err)
-	}
-
-	// Update settings to show import is in progress
-	if err := s.settingsService.Set(ctx, "bulk_data_update_last_status", "in_progress"); err != nil {
-		slog.Warn("failed to update status setting", "error", err)
-	}
-
-	// Perform the download and import with context
-	if err := s.downloadAndImportInternal(ctx, jobID); err != nil {
-		// Mark job as failed
-		if failErr := s.jobService.Fail(ctx, jobID, err.Error()); failErr != nil {
-			slog.Error("failed to mark job as failed", "job_id", jobID, "error", failErr)
-		}
-		// Update settings to show failure
-		if setErr := s.settingsService.Set(ctx, "bulk_data_update_last_status", "failed"); setErr != nil {
-			slog.Warn("failed to update status setting", "key", "bulk_data_update_last_status", "error", setErr)
-		}
-		if setErr := s.settingsService.SetTime(ctx, "bulk_data_update_last_run", time.Now()); setErr != nil {
-			slog.Warn("failed to update time setting", "key", "bulk_data_update_last_run", "error", setErr)
-		}
-		return err
-	}
-
-	// Mark job as completed
-	if err := s.jobService.Complete(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to complete job: %w", err)
-	}
-
-	// Update settings to show success
-	if setErr := s.settingsService.Set(ctx, "bulk_data_update_last_status", "success"); setErr != nil {
-		slog.Warn("failed to update status setting", "key", "bulk_data_update_last_status", "error", setErr)
-	}
-	if setErr := s.settingsService.SetTime(ctx, "bulk_data_update_last_run", time.Now()); setErr != nil {
-		slog.Warn("failed to update time setting", "key", "bulk_data_update_last_run", "error", setErr)
-	}
-
-	return nil
-}
-
-func (s *BulkDataService) downloadAndImportInternal(ctx context.Context, jobID uint) error {
 	result, err := s.streamBulkImport(ctx, func(p BulkImportProgress) {
 		s.updateJobMetadata(ctx, jobID, JobMetadata{
 			Phase:           p.Phase,

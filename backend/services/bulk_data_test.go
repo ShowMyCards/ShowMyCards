@@ -48,6 +48,16 @@ func writeJSONLGzip(t *testing.T, w http.ResponseWriter, cards []scryfall.Card) 
 	}
 }
 
+// importBulk runs DownloadAndImport as a bulk_data_update job, recording the
+// job's and task's outcome as the scheduler does.
+func importBulk(t *testing.T, ctx context.Context, service *BulkDataService, jobID uint) error {
+	t.Helper()
+	s := NewScheduler(service, nil, nil, nil, service.jobService, service.settingsService, nil)
+	return runJobSync(t, ctx, s, "bulk_data_update", jobID, func(ctx context.Context, jobID uint) (any, error) {
+		return nil, service.DownloadAndImport(ctx, jobID)
+	})
+}
+
 func setupBulkDataServiceTest(t *testing.T) (*BulkDataService, *JobService, *SettingsService, *gorm.DB) {
 	t.Helper()
 
@@ -106,90 +116,6 @@ func TestBulkDataService_HasBulkData_WithoutData(t *testing.T) {
 	}
 }
 
-// TriggerInitialImport tests
-
-func TestBulkDataService_TriggerInitialImport_WhenNeeded(t *testing.T) {
-	service, jobService, _, _ := setupBulkDataServiceTest(t)
-
-	err := service.TriggerInitialImport(context.Background())
-	if err != nil {
-		t.Fatalf("TriggerInitialImport failed: %v", err)
-	}
-
-	// Give goroutine a moment to create the job
-	time.Sleep(50 * time.Millisecond)
-
-	// Verify job was created
-	jobs, total, err := jobService.List(context.Background(), 1, 10, nil, nil)
-	if err != nil {
-		t.Fatalf("failed to list jobs: %v", err)
-	}
-
-	if total != 1 {
-		t.Errorf("expected 1 job created, got %d", total)
-	}
-
-	if len(jobs) > 0 && jobs[0].Type != models.JobTypeBulkDataImport {
-		t.Errorf("expected job type %s, got %s", models.JobTypeBulkDataImport, jobs[0].Type)
-	}
-}
-
-func TestBulkDataService_TriggerInitialImport_WhenDataExists(t *testing.T) {
-	service, jobService, _, db := setupBulkDataServiceTest(t)
-
-	// Insert test card
-	card := models.Card{
-		ScryfallID: "existing-card",
-		OracleID:   "existing-oracle",
-		RawJSON:    `{"id": "existing-card"}`,
-	}
-	db.Create(&card)
-
-	err := service.TriggerInitialImport(context.Background())
-	if err != nil {
-		t.Fatalf("TriggerInitialImport failed: %v", err)
-	}
-
-	// Verify no job was created
-	_, total, err := jobService.List(context.Background(), 1, 10, nil, nil)
-	if err != nil {
-		t.Fatalf("failed to list jobs: %v", err)
-	}
-
-	if total != 0 {
-		t.Errorf("expected 0 jobs when data exists, got %d", total)
-	}
-}
-
-// CreateImportJob tests
-
-func TestBulkDataService_CreateImportJob_Success(t *testing.T) {
-	service, jobService, _, _ := setupBulkDataServiceTest(t)
-
-	job, err := service.CreateImportJob(context.Background())
-	if err != nil {
-		t.Fatalf("CreateImportJob failed: %v", err)
-	}
-
-	if job.Type != models.JobTypeBulkDataImport {
-		t.Errorf("expected type %s, got %s", models.JobTypeBulkDataImport, job.Type)
-	}
-
-	if job.Status != models.JobStatusPending {
-		t.Errorf("expected status %s, got %s", models.JobStatusPending, job.Status)
-	}
-
-	// Verify in database
-	retrieved, err := jobService.Get(context.Background(), job.ID)
-	if err != nil {
-		t.Fatalf("failed to get job: %v", err)
-	}
-
-	if retrieved.Type != models.JobTypeBulkDataImport {
-		t.Errorf("expected type %s, got %s", models.JobTypeBulkDataImport, retrieved.Type)
-	}
-}
-
 // DownloadAndImport integration tests
 
 func TestBulkDataService_DownloadAndImport_SuccessfulImport(t *testing.T) {
@@ -232,7 +158,7 @@ func TestBulkDataService_DownloadAndImport_SuccessfulImport(t *testing.T) {
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	// Run import
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err != nil {
 		t.Fatalf("DownloadAndImport failed: %v", err)
 	}
@@ -287,7 +213,7 @@ func TestBulkDataService_DownloadAndImport_LowFailureRate(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err != nil {
 		t.Fatalf("DownloadAndImport failed: %v", err)
 	}
@@ -334,7 +260,7 @@ func TestBulkDataService_DownloadAndImport_HighFailureRate(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err == nil {
 		t.Error("expected error for high failure rate")
 	}
@@ -367,7 +293,7 @@ func TestBulkDataService_DownloadAndImport_ContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err := service.DownloadAndImport(ctx, job.ID)
+	err := importBulk(t, ctx, service, job.ID)
 	if err == nil {
 		t.Error("expected error for cancelled context")
 	}
@@ -379,7 +305,7 @@ func TestBulkDataService_DownloadAndImport_InvalidURL(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", "http://invalid-url-that-does-not-exist.example.com")
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err == nil {
 		t.Error("expected error for invalid URL")
 	}
@@ -403,7 +329,7 @@ func TestBulkDataService_DownloadAndImport_HTTPError(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL)
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err == nil {
 		t.Error("expected error for HTTP failure")
 	}
@@ -426,7 +352,7 @@ func TestBulkDataService_DownloadAndImport_InvalidJSON(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL)
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err == nil {
 		t.Error("expected error for invalid JSON")
 	}
@@ -455,7 +381,7 @@ func TestBulkDataService_DownloadAndImport_InvalidGzip(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err == nil {
 		t.Error("expected error for non-gzip card data")
 	}
@@ -487,7 +413,7 @@ func TestBulkDataService_DownloadAndImport_NoDefaultCardsInList(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL)
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err == nil {
 		t.Error("expected error when all_cards not found")
 	}
@@ -519,7 +445,7 @@ func TestBulkDataService_DownloadAndImport_UpdatesSettings(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err != nil {
 		t.Fatalf("DownloadAndImport failed: %v", err)
 	}
@@ -566,7 +492,7 @@ func TestBulkDataService_DownloadAndImport_PreservesExistingData(t *testing.T) {
 	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
-	err := service.DownloadAndImport(context.Background(), job.ID)
+	err := importBulk(t, context.Background(), service, job.ID)
 	if err != nil {
 		t.Fatalf("DownloadAndImport failed: %v", err)
 	}
@@ -672,7 +598,7 @@ func TestBulkDataService_DownloadAndImport_ReclassifiesDeckExtras(t *testing.T) 
 	serveBulkData(t, service, []scryfall.Card{rabbitToken, normalCard})
 
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
-	if err := service.DownloadAndImport(context.Background(), job.ID); err != nil {
+	if err := importBulk(t, context.Background(), service, job.ID); err != nil {
 		t.Fatalf("DownloadAndImport failed: %v", err)
 	}
 
@@ -715,7 +641,7 @@ func TestBulkDataService_DownloadAndImport_RecordsReclassifyError(t *testing.T) 
 	}
 
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
-	if err := service.DownloadAndImport(context.Background(), job.ID); err != nil {
+	if err := importBulk(t, context.Background(), service, job.ID); err != nil {
 		t.Fatalf("DownloadAndImport returned error on reclassify failure: %v", err)
 	}
 
@@ -767,7 +693,7 @@ func TestBulkDataService_DownloadAndImport_FailedImportDoesNotReclassify(t *test
 	})
 
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
-	if err := service.DownloadAndImport(context.Background(), job.ID); err == nil {
+	if err := importBulk(t, context.Background(), service, job.ID); err == nil {
 		t.Fatal("expected the import to fail on its failure rate")
 	}
 
@@ -819,7 +745,7 @@ func TestBulkDataService_DownloadAndImport_PersistsSyncTimestamps(t *testing.T) 
 
 	serveListAndStream(&bulkUpdatedAt, cards)
 	job1, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
-	if err := service.DownloadAndImport(context.Background(), job1.ID); err != nil {
+	if err := importBulk(t, context.Background(), service, job1.ID); err != nil {
 		t.Fatalf("first import failed: %v", err)
 	}
 
@@ -841,7 +767,7 @@ func TestBulkDataService_DownloadAndImport_PersistsSyncTimestamps(t *testing.T) 
 		{ID: "card-ts", OracleID: "oracle-ts", Name: "Stamped Card", Set: "tst", ImageUpdatedAt: &imgTS2},
 	})
 	job2, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
-	if err := service.DownloadAndImport(context.Background(), job2.ID); err != nil {
+	if err := importBulk(t, context.Background(), service, job2.ID); err != nil {
 		t.Fatalf("second import failed: %v", err)
 	}
 

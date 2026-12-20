@@ -70,6 +70,14 @@ func setupIncrementalSyncTest(t *testing.T, client manifestCardClient) (*Increme
 	return syncService, bulkDataService, jobService, settingsService, db
 }
 
+// runSync runs an incremental_card_sync job the way the scheduler does,
+// including recording a full fallback against bulk_data_update.
+func runSync(t *testing.T, ctx context.Context, syncService *IncrementalSyncService, jobID uint) error {
+	t.Helper()
+	s := NewScheduler(syncService.bulkDataService, syncService, nil, nil, syncService.jobService, syncService.settingsService, nil)
+	return runJobSync(t, ctx, s, "incremental_card_sync", jobID, s.incrementalCardSyncJob)
+}
+
 func strPtr(s string) *string { return &s }
 
 func seedLocalCard(t *testing.T, db *gorm.DB, id, name, imageUpdatedAt, dataUpdatedAt string) {
@@ -189,11 +197,11 @@ func TestIncrementalSyncService_NoChanges(t *testing.T) {
 	syncService.languages = []string{"en", "de"}
 	seedLocalCard(t, db, "card-1", "Unchanged Card", "2026-10-10T13:01:28Z", "")
 
-	job, err := syncService.CreateSyncJob(context.Background())
+	job, err := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
 	if err != nil {
-		t.Fatalf("CreateSyncJob failed: %v", err)
+		t.Fatalf("failed to create job: %v", err)
 	}
-	if err := syncService.Sync(context.Background(), job.ID); err != nil {
+	if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
 
@@ -334,8 +342,8 @@ func TestIncrementalSyncService_MultiPageAndBatchedHydration(t *testing.T) {
 		t.Fatalf("failed to create deck item: %v", err)
 	}
 
-	job, _ := syncService.CreateSyncJob(context.Background())
-	if err := syncService.Sync(context.Background(), job.ID); err != nil {
+	job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+	if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
 
@@ -408,8 +416,8 @@ func TestIncrementalSyncService_AllNotFoundBatchSucceeds(t *testing.T) {
 	syncService.languages = []string{"en"}
 	seedLocalCard(t, db, "existing-1", "Existing", "2026-10-01T00:00:00Z", "")
 
-	job, _ := syncService.CreateSyncJob(context.Background())
-	if err := syncService.Sync(context.Background(), job.ID); err != nil {
+	job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+	if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 		t.Fatalf("Sync should succeed when collection returns not_found: %v", err)
 	}
 
@@ -432,8 +440,8 @@ func TestIncrementalSyncService_ColdStartEmptyDBFallback(t *testing.T) {
 		{ID: "bulk-2", OracleID: "o2", Name: "Bulk Two", Set: "tst"},
 	})
 
-	job, _ := syncService.CreateSyncJob(context.Background())
-	if err := syncService.Sync(context.Background(), job.ID); err != nil {
+	job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+	if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
 
@@ -467,8 +475,8 @@ func TestIncrementalSyncService_FallbackRecordsFullImportRun(t *testing.T) {
 		})
 
 		before := time.Now().Add(-time.Second)
-		job, _ := syncService.CreateSyncJob(context.Background())
-		if err := syncService.Sync(context.Background(), job.ID); err != nil {
+		job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+		if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 			t.Fatalf("Sync failed: %v", err)
 		}
 
@@ -492,8 +500,8 @@ func TestIncrementalSyncService_FallbackRecordsFullImportRun(t *testing.T) {
 			t.Fatalf("failed to set bulk data URL: %v", err)
 		}
 
-		job, _ := syncService.CreateSyncJob(context.Background())
-		if err := syncService.Sync(context.Background(), job.ID); err == nil {
+		job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+		if err := runSync(t, context.Background(), syncService, job.ID); err == nil {
 			t.Fatal("expected Sync to fail when the bulk fallback fails")
 		}
 
@@ -533,8 +541,8 @@ func TestIncrementalSyncService_ThresholdExceededEarlyFallback(t *testing.T) {
 		{ID: "n3", OracleID: "o3", Name: "N3", Set: "tst"},
 	})
 
-	job, _ := syncService.CreateSyncJob(context.Background())
-	if err := syncService.Sync(context.Background(), job.ID); err != nil {
+	job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+	if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
 
@@ -585,8 +593,8 @@ func TestIncrementalSyncService_ZeroThresholdDisablesFallback(t *testing.T) {
 		t.Fatalf("failed to set threshold=0: %v", err)
 	}
 
-	job, _ := syncService.CreateSyncJob(context.Background())
-	if err := syncService.Sync(context.Background(), job.ID); err != nil {
+	job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+	if err := runSync(t, context.Background(), syncService, job.ID); err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}
 
@@ -612,8 +620,8 @@ func TestIncrementalSyncService_ErrorPaths(t *testing.T) {
 		syncService.languages = []string{"en"}
 		seedLocalCard(t, db, "existing", "Existing", "", "")
 
-		job, _ := syncService.CreateSyncJob(context.Background())
-		if err := syncService.Sync(context.Background(), job.ID); err == nil {
+		job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+		if err := runSync(t, context.Background(), syncService, job.ID); err == nil {
 			t.Fatal("expected error")
 		}
 		gotJob, _ := jobService.Get(context.Background(), job.ID)
@@ -638,8 +646,8 @@ func TestIncrementalSyncService_ErrorPaths(t *testing.T) {
 		syncService.languages = []string{"en"}
 		seedLocalCard(t, db, "existing", "Existing", "", "")
 
-		job, _ := syncService.CreateSyncJob(context.Background())
-		if err := syncService.Sync(context.Background(), job.ID); err == nil {
+		job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+		if err := runSync(t, context.Background(), syncService, job.ID); err == nil {
 			t.Fatal("expected error")
 		}
 		gotJob, _ := jobService.Get(context.Background(), job.ID)
@@ -661,8 +669,8 @@ func TestIncrementalSyncService_ErrorPaths(t *testing.T) {
 		syncService.languages = []string{"en"}
 		seedLocalCard(t, db, "existing", "Existing", "", "")
 
-		job, _ := syncService.CreateSyncJob(context.Background())
-		err := syncService.Sync(context.Background(), job.ID)
+		job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+		err := runSync(t, context.Background(), syncService, job.ID)
 		if err == nil || !strings.Contains(err.Error(), "loop") {
 			t.Errorf("expected loop error, got %v", err)
 		}
@@ -680,8 +688,8 @@ func TestIncrementalSyncService_ErrorPaths(t *testing.T) {
 		syncService.languages = []string{"en"}
 		seedLocalCard(t, db, "existing", "Existing", "", "")
 
-		job, _ := syncService.CreateSyncJob(context.Background())
-		if err := syncService.Sync(ctx, job.ID); !errors.Is(err, context.Canceled) {
+		job, _ := syncService.jobService.Create(context.Background(), models.JobTypeIncrementalCardSync, "{}")
+		if err := runSync(t, ctx, syncService, job.ID); !errors.Is(err, context.Canceled) {
 			t.Errorf("expected context.Canceled, got %v", err)
 		}
 		gotJob, _ := jobService.Get(context.Background(), job.ID)

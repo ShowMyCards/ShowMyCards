@@ -100,50 +100,6 @@ func NewIncrementalSyncService(
 	}
 }
 
-// CreateSyncJob creates a new job record for an incremental card sync.
-func (s *IncrementalSyncService) CreateSyncJob(ctx context.Context) (*models.Job, error) {
-	return s.jobService.Create(ctx, models.JobTypeIncrementalCardSync, "{}")
-}
-
-// Sync executes an incremental card sync for the given job ID.
-func (s *IncrementalSyncService) Sync(ctx context.Context, jobID uint) error {
-	if err := s.jobService.Start(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to start job: %w", err)
-	}
-
-	if err := s.settingsService.Set(ctx, "incremental_card_sync_last_status", TaskStatusInProgress); err != nil {
-		slog.Warn("failed to update status setting", "key", "incremental_card_sync_last_status", "error", err)
-	}
-
-	if err := s.syncInternal(ctx, jobID); err != nil {
-		// Use WithoutCancel so a cancelled sync context still persists the failed state.
-		persistCtx := context.WithoutCancel(ctx)
-		if failErr := s.jobService.Fail(persistCtx, jobID, err.Error()); failErr != nil {
-			slog.Error("failed to mark job as failed", "job_id", jobID, "error", failErr)
-		}
-		if setErr := s.settingsService.Set(persistCtx, "incremental_card_sync_last_status", TaskStatusFailed); setErr != nil {
-			slog.Warn("failed to update status setting", "key", "incremental_card_sync_last_status", "error", setErr)
-		}
-		if setErr := s.settingsService.SetTime(persistCtx, "incremental_card_sync_last_run", time.Now()); setErr != nil {
-			slog.Warn("failed to update time setting", "key", "incremental_card_sync_last_run", "error", setErr)
-		}
-		return fmt.Errorf("incremental card sync job %d failed: %w", jobID, err)
-	}
-
-	if err := s.jobService.Complete(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to complete job: %w", err)
-	}
-
-	if setErr := s.settingsService.Set(ctx, "incremental_card_sync_last_status", TaskStatusSuccess); setErr != nil {
-		slog.Warn("failed to update status setting", "key", "incremental_card_sync_last_status", "error", setErr)
-	}
-	if setErr := s.settingsService.SetTime(ctx, "incremental_card_sync_last_run", time.Now()); setErr != nil {
-		slog.Warn("failed to update time setting", "key", "incremental_card_sync_last_run", "error", setErr)
-	}
-
-	return nil
-}
-
 type manifestDiffKind int
 
 const (
@@ -158,14 +114,24 @@ type manifestDiffItem struct {
 	DataUpdatedAt  string
 }
 
-func (s *IncrementalSyncService) syncInternal(ctx context.Context, jobID uint) error {
+// SyncResult describes how an incremental sync ran.
+type SyncResult struct {
+	// FullFallback is true when the sync ran a complete full bulk import
+	// instead of an incremental update.
+	FullFallback bool
+}
+
+// Sync runs an incremental card sync into the given job, writing progress to
+// the job's metadata. It does not manage the job's lifecycle or the task's
+// settings: the scheduler does that.
+func (s *IncrementalSyncService) Sync(ctx context.Context, jobID uint) (SyncResult, error) {
 	hasData, err := s.bulkDataService.HasBulkData()
 	if err != nil {
-		return fmt.Errorf("checking for existing card data: %w", err)
+		return SyncResult{}, fmt.Errorf("checking for existing card data: %w", err)
 	}
 	if !hasData {
 		slog.Info("local card database is empty, running full bulk import fallback", "component", "incremental_sync")
-		return s.runFullFallback(ctx, jobID, IncrementalSyncMetadata{
+		return SyncResult{FullFallback: true}, s.runFullFallback(ctx, jobID, IncrementalSyncMetadata{
 			Mode:           "full_fallback",
 			FallbackReason: "empty_database",
 		})
@@ -178,11 +144,11 @@ func (s *IncrementalSyncService) syncInternal(ctx context.Context, jobID uint) e
 
 	localState, err := models.GetCardSyncState(ctx, s.db)
 	if err != nil {
-		return fmt.Errorf("loading local card sync state: %w", err)
+		return SyncResult{}, fmt.Errorf("loading local card sync state: %w", err)
 	}
 	if len(localState) == 0 {
 		slog.Info("local card database is empty, running full bulk import fallback", "component", "incremental_sync")
-		return s.runFullFallback(ctx, jobID, IncrementalSyncMetadata{
+		return SyncResult{FullFallback: true}, s.runFullFallback(ctx, jobID, IncrementalSyncMetadata{
 			Mode:           "full_fallback",
 			FallbackReason: "empty_database",
 		})
@@ -200,14 +166,14 @@ func (s *IncrementalSyncService) syncInternal(ctx context.Context, jobID uint) e
 
 	diff, err := s.scanManifestDiff(ctx, jobID, manifestURL, fallbackThreshold, localState)
 	if err != nil {
-		return fmt.Errorf("scanning manifest diff: %w", err)
+		return SyncResult{}, fmt.Errorf("scanning manifest diff: %w", err)
 	}
 
 	if diff.fallbackTriggered {
 		reason := fmt.Sprintf("diff_exceeded_threshold (%d > %d)", len(diff.toHydrate), fallbackThreshold)
 		slog.Info("incremental diff exceeded threshold, falling back to full bulk import",
 			"component", "incremental_sync", "diff_count", len(diff.toHydrate), "threshold", fallbackThreshold)
-		return s.runFullFallback(ctx, jobID, IncrementalSyncMetadata{
+		return SyncResult{FullFallback: true}, s.runFullFallback(ctx, jobID, IncrementalSyncMetadata{
 			Mode:                   "full_fallback",
 			FallbackReason:         reason,
 			ManifestPagesFetched:   diff.pagesFetched,
@@ -228,18 +194,18 @@ func (s *IncrementalSyncService) syncInternal(ctx context.Context, jobID uint) e
 			ManifestEntriesScanned: diff.entriesScanned,
 			UnchangedCards:         diff.unchangedCards,
 		})
-		return nil
+		return SyncResult{}, nil
 	}
 
 	meta, err := s.hydrateCards(ctx, jobID, diff)
 	if err != nil {
-		return err
+		return SyncResult{}, err
 	}
 
 	if err := checkSyncFailureRate(meta); err != nil {
 		meta.Phase = "failed"
 		s.updateJobMetadata(ctx, jobID, meta)
-		return err
+		return SyncResult{}, err
 	}
 
 	if meta.ProcessedCards > 0 {
@@ -261,7 +227,7 @@ func (s *IncrementalSyncService) syncInternal(ctx context.Context, jobID uint) e
 		"failed", meta.FailedCards,
 	)
 
-	return nil
+	return SyncResult{}, nil
 }
 
 type manifestDiffResult struct {
@@ -565,15 +531,6 @@ func (s *IncrementalSyncService) runFullFallback(ctx context.Context, jobID uint
 		return fmt.Errorf("full bulk fallback: %w", err)
 	}
 
-	// The fallback was a complete full import, so record it against the
-	// weekly full import task too; otherwise that task re-downloads the
-	// whole bulk file as soon as it comes due.
-	if setErr := s.settingsService.SetTime(ctx, "bulk_data_update_last_run", time.Now()); setErr != nil {
-		slog.Warn("failed to update time setting", "key", "bulk_data_update_last_run", "error", setErr)
-	}
-	if setErr := s.settingsService.Set(ctx, "bulk_data_update_last_status", TaskStatusSuccess); setErr != nil {
-		slog.Warn("failed to update status setting", "key", "bulk_data_update_last_status", "error", setErr)
-	}
 	return nil
 }
 

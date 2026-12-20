@@ -5,7 +5,7 @@
  * These helpers provide types that match the actual API responses.
  */
 
-import type { BaseModel, StorageLocation, Inventory, SortingRule, Job } from './models';
+import type { BaseModel, StorageLocation, Inventory, SortingRule } from './models';
 
 /**
  * Helper type to flatten embedded BaseModel into parent type
@@ -17,7 +17,6 @@ export type Flattened<T extends { BaseModel: BaseModel }> = Omit<T, 'BaseModel'>
 export type RuntimeStorageLocation = Flattened<StorageLocation>;
 export type RuntimeInventory = Flattened<Inventory>;
 export type RuntimeSortingRule = Flattened<SortingRule>;
-export type RuntimeJob = Flattened<Job>;
 
 /**
  * Scryfall API Card Type
@@ -77,22 +76,4 @@ export interface ScryfallCard {
 	}>;
 	// Allow other Scryfall fields we don't explicitly type
 	[key: string]: unknown;
-}
-
-/**
- * Form data for creating/updating list items
- */
-export interface ListItemData {
-	scryfall_id: string;
-	treatment: string;
-	quantity: number;
-	notes?: string;
-}
-
-/**
- * Search form result structure
- */
-export interface SearchFormResult {
-	query: string;
-	searchResults: ScryfallCard[];
 }

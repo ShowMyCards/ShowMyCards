@@ -7,6 +7,7 @@ import (
 	"backend/utils"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -105,9 +106,8 @@ type EnhancedCardResult struct {
 
 // Search searches for cards by query string
 func (h *SearchHandler) Search(c fiber.Ctx) error {
-	query := c.Query("q")
-
-	if query == "" {
+	q := c.Query("q")
+	if q == "" {
 		return utils.ReturnError(c, fiber.StatusBadRequest, "query parameter 'q' is required")
 	}
 
@@ -116,128 +116,153 @@ func (h *SearchHandler) Search(c fiber.Ctx) error {
 		page = 1
 	}
 
-	// Get search settings
-	defaultSearch, err := h.settingsService.Get(c.RequestCtx(), "scryfall_default_search")
-	if err != nil {
-		slog.Warn("failed to get scryfall_default_search setting", "component", "search", "error", err)
-		defaultSearch = ""
-	}
+	ctx := c.RequestCtx()
+	query := h.scopedQuery(ctx, q, strings.TrimSpace(c.Query("lang")))
 
-	uniqueModeStr, err := h.settingsService.Get(c.RequestCtx(), "scryfall_unique_mode")
-	if err != nil {
-		slog.Warn("failed to get scryfall_unique_mode setting", "component", "search", "error", err)
-		uniqueModeStr = "cards"
-	}
-
-	defaultLang, err := h.settingsService.Get(c.RequestCtx(), "scryfall_default_language")
-	if err != nil {
-		slog.Warn("failed to get scryfall_default_language setting", "component", "search", "error", err)
-		defaultLang = ""
-	}
-
-	explicitLang := strings.TrimSpace(c.Query("lang"))
-
-	// Append default search string to query
-	if defaultSearch != "" {
-		query = query + " " + defaultSearch
-	}
-
-	query = applyLanguage(query, explicitLang, defaultLang)
-
-	// Map unique mode string to scryfall.UniqueMode
-	var uniqueMode goscryfall.UniqueMode
-	switch strings.ToLower(uniqueModeStr) {
-	case "cards":
-		uniqueMode = goscryfall.UniqueModeCards
-	case "art":
-		uniqueMode = goscryfall.UniqueModeArt
-	case "prints":
-		uniqueMode = goscryfall.UniqueModePrints
-	default:
-		slog.Warn("unknown unique mode, defaulting to cards", "component", "search", "unique_mode", uniqueModeStr)
-		uniqueMode = goscryfall.UniqueModeCards // default to cards
-	}
-
-	// Search with options
-	result, err := h.client.SearchWithOptions(c.RequestCtx(), query, scryfall.SearchOptions{
+	result, err := h.client.SearchWithOptions(ctx, query, scryfall.SearchOptions{
 		Page:       page,
-		UniqueMode: uniqueMode,
+		UniqueMode: h.uniqueMode(ctx),
 	})
 	if err != nil {
-		// Scryfall answers a search that matches nothing with a 404
-		// not_found error. To us that is an empty result, not a failure.
-		var scryfallErr *goscryfall.Error
-		if errors.As(err, &scryfallErr) && scryfallErr.Code == "not_found" {
+		// A search that matches nothing is an empty result, not a failure.
+		if notFound, ok := scryfallNotFound(err); ok {
 			return c.JSON(SearchResponse{
 				Data:     []InventoryCard{},
 				Page:     page,
-				Warnings: nonNilStrings(scryfallErr.Warnings),
+				Warnings: nonNilStrings(notFound.Warnings),
 			})
 		}
 		return utils.HandleScryfallError(c, err, "failed to search cards")
 	}
 
-	// Collect all oracle_ids from search results
-	oracleIDs := make([]string, len(result.Cards))
-	for i, card := range result.Cards {
-		oracleIDs[i] = card.OracleID
-	}
-
-	// Query all inventory items matching these oracle_ids
-	var allInventory []models.Inventory
-	if len(oracleIDs) > 0 {
-		if err := h.db.WithContext(c.RequestCtx()).Preload("StorageLocation").
-			Where("oracle_id IN ?", oracleIDs).
-			Find(&allInventory).Error; err != nil {
-			slog.Warn("inventory lookup failed", "component", "search", "error", err)
-		}
-	}
-
-	// Build a map of oracle_id -> inventory items for quick lookup
-	inventoryByOracle := make(map[string][]models.Inventory)
-	for _, inv := range allInventory {
-		inventoryByOracle[inv.OracleID] = append(inventoryByOracle[inv.OracleID], inv)
-	}
-
-	// Build enhanced results
-	cards := make([]EnhancedCardResult, len(result.Cards))
-	for i, card := range result.Cards {
-		cards[i] = EnhancedCardResult{
-			CardResult: BuildCardResult(card),
-			Inventory:  buildOracleInventoryData(card.ID, inventoryByOracle[card.OracleID]),
-		}
-	}
-
-	// Back-fill prices for non-English printings from their English counterpart.
-	ptrs := make([]*CardResult, len(cards))
-	for i := range cards {
-		ptrs[i] = &cards[i].CardResult
-	}
-	BackfillEnglishPrices(h.db.WithContext(c.RequestCtx()), ptrs)
-
-	// Attach per-Oracle deck availability (owned / decked / free) to every card.
-	availability, err := h.allocation.ComputeAvailability(c.RequestCtx())
+	results, err := h.inventoryCards(ctx, result.Cards, h.inventoryByOracle(ctx, result.Cards))
 	if err != nil {
 		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
 			"Failed to compute deck availability", "allocation service failed", err)
 	}
-	results := make([]InventoryCard, len(cards))
-	for i := range cards {
-		results[i] = InventoryCard{
-			EnhancedCardResult: cards[i],
-			Deck:               newDeckAvailability(availability.OracleAvailabilityFor(cards[i].OracleID)),
-		}
-	}
 
-	response := SearchResponse{
+	return c.JSON(SearchResponse{
 		Data:       results,
 		Page:       result.Page,
 		TotalCards: result.TotalCards,
 		HasMore:    result.HasMore,
 		Warnings:   nonNilStrings(result.Warnings),
+	})
+}
+
+// scopedQuery appends the saved default search and a language clause to base.
+// The language is explicitLang when set, otherwise the saved default (see
+// applyLanguage).
+func (h *SearchHandler) scopedQuery(ctx context.Context, base, explicitLang string) string {
+	defaultSearch, err := h.settingsService.Get(ctx, "scryfall_default_search")
+	if err != nil {
+		slog.Warn("failed to get scryfall_default_search setting", "component", "search", "error", err)
+		defaultSearch = ""
 	}
 
-	return c.JSON(response)
+	defaultLang, err := h.settingsService.Get(ctx, "scryfall_default_language")
+	if err != nil {
+		slog.Warn("failed to get scryfall_default_language setting", "component", "search", "error", err)
+		defaultLang = ""
+	}
+
+	query := base
+	if defaultSearch != "" {
+		query = query + " " + defaultSearch
+	}
+	return applyLanguage(query, explicitLang, defaultLang)
+}
+
+// uniqueMode reads the scryfall_unique_mode setting, defaulting to cards.
+func (h *SearchHandler) uniqueMode(ctx context.Context) goscryfall.UniqueMode {
+	mode, err := h.settingsService.Get(ctx, "scryfall_unique_mode")
+	if err != nil {
+		slog.Warn("failed to get scryfall_unique_mode setting", "component", "search", "error", err)
+		return goscryfall.UniqueModeCards
+	}
+
+	switch strings.ToLower(mode) {
+	case "cards":
+		return goscryfall.UniqueModeCards
+	case "art":
+		return goscryfall.UniqueModeArt
+	case "prints":
+		return goscryfall.UniqueModePrints
+	default:
+		slog.Warn("unknown unique mode, defaulting to cards", "component", "search", "unique_mode", mode)
+		return goscryfall.UniqueModeCards
+	}
+}
+
+// scryfallNotFound reports whether err is Scryfall's not_found error, which
+// Scryfall returns for a search that matches nothing.
+func scryfallNotFound(err error) (*goscryfall.Error, bool) {
+	var scryfallErr *goscryfall.Error
+	if errors.As(err, &scryfallErr) && scryfallErr.Code == "not_found" {
+		return scryfallErr, true
+	}
+	return nil, false
+}
+
+// inventoryByOracle loads the inventory rows for the cards' Oracle IDs, grouped
+// by Oracle ID. A failed lookup is logged and yields no rows, so search results
+// still show without inventory.
+func (h *SearchHandler) inventoryByOracle(ctx context.Context, cards []goscryfall.Card) map[string][]models.Inventory {
+	byOracle := make(map[string][]models.Inventory)
+	if len(cards) == 0 {
+		return byOracle
+	}
+
+	oracleIDs := make([]string, len(cards))
+	for i, card := range cards {
+		oracleIDs[i] = card.OracleID
+	}
+
+	var rows []models.Inventory
+	if err := h.db.WithContext(ctx).Preload("StorageLocation").
+		Where("oracle_id IN ?", oracleIDs).
+		Find(&rows).Error; err != nil {
+		slog.Warn("inventory lookup failed", "component", "search", "error", err)
+	}
+
+	for _, inv := range rows {
+		byOracle[inv.OracleID] = append(byOracle[inv.OracleID], inv)
+	}
+	return byOracle
+}
+
+// inventoryCards turns Scryfall cards into InventoryCard results: each card's
+// Oracle inventory split by printing, English price back-fill for non-English
+// printings, and per-Oracle deck availability. The result is never nil.
+func (h *SearchHandler) inventoryCards(
+	ctx context.Context,
+	cards []goscryfall.Card,
+	inventoryByOracle map[string][]models.Inventory,
+) ([]InventoryCard, error) {
+	enhanced := make([]EnhancedCardResult, len(cards))
+	ptrs := make([]*CardResult, len(cards))
+	for i, card := range cards {
+		enhanced[i] = EnhancedCardResult{
+			CardResult: BuildCardResult(card),
+			Inventory:  buildOracleInventoryData(card.ID, inventoryByOracle[card.OracleID]),
+		}
+		ptrs[i] = &enhanced[i].CardResult
+	}
+	BackfillEnglishPrices(h.db.WithContext(ctx), ptrs)
+
+	availability, err := h.allocation.ComputeAvailability(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("computing deck availability: %w", err)
+	}
+
+	results := make([]InventoryCard, len(enhanced))
+	for i := range enhanced {
+		results[i] = InventoryCard{
+			EnhancedCardResult: enhanced[i],
+			Deck:               newDeckAvailability(availability.OracleAvailabilityFor(enhanced[i].OracleID)),
+		}
+	}
+	return results, nil
 }
 
 // GetCard retrieves a single card by Scryfall ID with inventory data
