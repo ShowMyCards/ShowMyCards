@@ -1,5 +1,6 @@
 import { TIMEOUTS } from '../constants';
-import { rulesApi, ApiError } from '#lib/api/index.ts';
+import { ApiError } from '../api/client';
+import { rulesApi } from '../api/resources/rules';
 
 /**
  * Reusable debounced expression validation

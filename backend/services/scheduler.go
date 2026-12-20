@@ -281,8 +281,7 @@ func (s *Scheduler) RunNow(ctx context.Context, name string) (uint, error) {
 
 // start runs task unless it is already running. The runningTasks guard makes
 // the active-job check and job creation atomic; the active-job check covers
-// the background phase after Run has returned (and imports started outside the
-// scheduler, such as the initial import on startup).
+// the background phase after Run has returned.
 func (s *Scheduler) start(ctx context.Context, task ScheduledTask) (uint, error) {
 	lockKey := task.Name
 	if task.ExclusiveGroup != "" {
@@ -455,54 +454,85 @@ func (s *Scheduler) runCatchupTasks(ctx context.Context) {
 	}
 }
 
+// RunInitialImports starts the data import tasks whose data is missing, so a
+// fresh install has cards, sets and symbols without waiting for a schedule.
+// Like RunNow it ignores the tasks' enabled flags. Call it before Start.
+func (s *Scheduler) RunInitialImports(ctx context.Context) {
+	imports := []struct {
+		task    string
+		hasData func() (bool, error)
+	}{
+		{"bulk_data_update", s.bulkDataService.HasBulkData},
+		{"set_data_update", s.setDataService.HasSetData},
+		{"symbol_data_update", s.symbolDataService.HasSymbolData},
+	}
+
+	for _, imp := range imports {
+		task, _ := s.task(imp.task)
+		hasData, err := imp.hasData()
+		if err != nil {
+			slog.Warn("failed to check for existing data", "component", "scheduler", "task", task.Name, "error", err)
+			continue
+		}
+		if hasData {
+			slog.Info("data already present, skipping initial import", "component", "scheduler", "task", task.Name)
+			continue
+		}
+
+		jobID, err := s.start(ctx, task)
+		switch {
+		case errors.Is(err, ErrTaskRunning):
+			slog.Info("initial import already running", "component", "scheduler", "task", task.Name)
+		case err != nil:
+			slog.Warn("failed to start initial import", "component", "scheduler", "task", task.Name, "error", err)
+		default:
+			slog.Info("started initial import", "component", "scheduler", "task", task.Name, "job_id", jobID)
+		}
+	}
+}
+
 // Task execution functions
 
 func (s *Scheduler) runBulkDataUpdate(ctx context.Context) (uint, error) {
 	task, _ := s.task("bulk_data_update")
-	job, err := s.bulkDataService.CreateImportJob(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("creating bulk data import job: %w", err)
-	}
-	s.inBackground(ctx, task, job.ID, func(ctx context.Context) error {
-		return s.bulkDataService.DownloadAndImport(ctx, job.ID)
+	return s.runAsJob(ctx, task, func(ctx context.Context, jobID uint) (any, error) {
+		return nil, s.bulkDataService.DownloadAndImport(ctx, jobID)
 	})
-	return job.ID, nil
 }
 
 func (s *Scheduler) runIncrementalCardSync(ctx context.Context) (uint, error) {
 	task, _ := s.task("incremental_card_sync")
-	job, err := s.incrementalSyncService.CreateSyncJob(ctx)
+	return s.runAsJob(ctx, task, s.incrementalCardSyncJob)
+}
+
+// incrementalCardSyncJob is the incremental_card_sync task's job body.
+func (s *Scheduler) incrementalCardSyncJob(ctx context.Context, jobID uint) (any, error) {
+	result, err := s.incrementalSyncService.Sync(ctx, jobID)
 	if err != nil {
-		return 0, fmt.Errorf("creating incremental card sync job: %w", err)
+		return nil, err
 	}
-	s.inBackground(ctx, task, job.ID, func(ctx context.Context) error {
-		return s.incrementalSyncService.Sync(ctx, job.ID)
-	})
-	return job.ID, nil
+	if result.FullFallback {
+		// The fallback was a complete full import, so record it against the
+		// weekly full import task too; otherwise that task re-downloads the
+		// whole bulk file as soon as it comes due.
+		bulkTask, _ := s.task("bulk_data_update")
+		s.recordRun(context.WithoutCancel(ctx), bulkTask, TaskStatusSuccess)
+	}
+	return nil, nil
 }
 
 func (s *Scheduler) runSetDataUpdate(ctx context.Context) (uint, error) {
 	task, _ := s.task("set_data_update")
-	job, err := s.setDataService.CreateImportJob(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("creating set data import job: %w", err)
-	}
-	s.inBackground(ctx, task, job.ID, func(ctx context.Context) error {
-		return s.setDataService.DownloadAndImport(ctx, job.ID)
+	return s.runAsJob(ctx, task, func(ctx context.Context, jobID uint) (any, error) {
+		return nil, s.setDataService.DownloadAndImport(ctx, jobID)
 	})
-	return job.ID, nil
 }
 
 func (s *Scheduler) runSymbolDataUpdate(ctx context.Context) (uint, error) {
 	task, _ := s.task("symbol_data_update")
-	job, err := s.symbolDataService.CreateImportJob(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("creating symbol data import job: %w", err)
-	}
-	s.inBackground(ctx, task, job.ID, func(ctx context.Context) error {
-		return s.symbolDataService.DownloadAndImport(ctx, job.ID)
+	return s.runAsJob(ctx, task, func(ctx context.Context, jobID uint) (any, error) {
+		return nil, s.symbolDataService.DownloadAndImport(ctx, jobID)
 	})
-	return job.ID, nil
 }
 
 // inBackground runs fn in a goroutine. fn is responsible for recording its own
@@ -513,8 +543,9 @@ func (s *Scheduler) inBackground(ctx context.Context, task ScheduledTask, jobID 
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("panic in scheduled task", "component", "scheduler", "task", task.Name, "job_id", jobID, "panic", r)
-				s.setStatus(ctx, task, TaskStatusFailed)
-				if err := s.jobService.Fail(ctx, jobID, fmt.Sprintf("panic: %v", r)); err != nil {
+				persistCtx := context.WithoutCancel(ctx)
+				s.setStatus(persistCtx, task, TaskStatusFailed)
+				if err := s.jobService.Fail(persistCtx, jobID, fmt.Sprintf("panic: %v", r)); err != nil {
 					slog.Warn("failed to mark job failed", "component", "scheduler", "job_id", jobID, "error", err)
 				}
 			}
@@ -533,7 +564,7 @@ type jobCleanupMetadata struct {
 
 func (s *Scheduler) runJobCleanup(ctx context.Context) (uint, error) {
 	task, _ := s.task("job_cleanup")
-	return s.runAsJob(ctx, task, func(ctx context.Context) (any, error) {
+	return s.runAsJob(ctx, task, func(ctx context.Context, _ uint) (any, error) {
 		retentionDays := s.settingsService.GetInt(ctx, "job_cleanup_retention_days", DefaultJobCleanupRetentionDays)
 		deleted, err := s.jobService.CleanupOldJobs(ctx, retentionDays)
 		if err != nil {
@@ -558,7 +589,7 @@ func (s *Scheduler) runBackup(ctx context.Context) (uint, error) {
 		return 0, errors.New("backups are not configured")
 	}
 	task, _ := s.task("data_backup")
-	return s.runAsJob(ctx, task, func(ctx context.Context) (any, error) {
+	return s.runAsJob(ctx, task, func(ctx context.Context, _ uint) (any, error) {
 		path, err := s.backupService.CreateBackup(ctx)
 		if err != nil {
 			return nil, err
@@ -584,50 +615,65 @@ func (s *Scheduler) runBackup(ctx context.Context) (uint, error) {
 	})
 }
 
-// runAsJob creates a Job record of task.JobType and runs fn in the background,
-// storing fn's metadata on the job and mirroring the outcome into the task's
-// settings. On failure last_run is deliberately left unchanged so catch-up
-// retries.
-func (s *Scheduler) runAsJob(ctx context.Context, task ScheduledTask, fn func(ctx context.Context) (any, error)) (uint, error) {
+// jobFunc is the body of a tracked job. It may write progress metadata to the
+// job itself; a non-nil return value is stored as the job's final metadata.
+type jobFunc func(ctx context.Context, jobID uint) (any, error)
+
+// runAsJob creates a Job record of task.JobType, marks it started and the task
+// in progress, then runs fn in the background and records the outcome on both
+// the job and the task's settings (see finishJob).
+func (s *Scheduler) runAsJob(ctx context.Context, task ScheduledTask, fn jobFunc) (uint, error) {
 	job, err := s.jobService.Create(ctx, task.JobType, "{}")
 	if err != nil {
 		s.setStatus(ctx, task, TaskStatusFailed)
 		return 0, fmt.Errorf("creating %s job: %w", task.JobType, err)
 	}
-	if err := s.jobService.Start(ctx, job.ID); err != nil {
-		slog.Warn("failed to mark job started", "component", "scheduler", "task", task.Name, "job_id", job.ID, "error", err)
+	s.beginJob(ctx, task, job.ID)
+	s.inBackground(ctx, task, job.ID, func(ctx context.Context) error {
+		return s.finishJob(ctx, task, job.ID, fn)
+	})
+	return job.ID, nil
+}
+
+// beginJob marks the job started and the task in progress.
+func (s *Scheduler) beginJob(ctx context.Context, task ScheduledTask, jobID uint) {
+	if err := s.jobService.Start(ctx, jobID); err != nil {
+		slog.Warn("failed to mark job started", "component", "scheduler", "task", task.Name, "job_id", jobID, "error", err)
 	}
 	s.setStatus(ctx, task, TaskStatusInProgress)
+}
 
-	s.inBackground(ctx, task, job.ID, func(ctx context.Context) error {
-		metadata, runErr := fn(ctx)
+// finishJob runs fn and records its outcome. On failure the task's last_run is
+// deliberately left unchanged so catch-up retries. The outcome is written with
+// context.WithoutCancel so a cancelled run still persists its failure instead
+// of leaving the job in progress.
+func (s *Scheduler) finishJob(ctx context.Context, task ScheduledTask, jobID uint, fn jobFunc) error {
+	metadata, runErr := fn(ctx, jobID)
+	persistCtx := context.WithoutCancel(ctx)
 
-		if metadata != nil {
-			if b, err := json.Marshal(metadata); err != nil {
-				slog.Warn("failed to marshal job metadata", "component", "scheduler", "task", task.Name, "error", err)
-			} else if err := s.jobService.UpdateMetadata(ctx, job.ID, string(b)); err != nil {
-				slog.Warn("failed to store job metadata", "component", "scheduler", "task", task.Name, "job_id", job.ID, "error", err)
-			}
+	if metadata != nil {
+		if b, err := json.Marshal(metadata); err != nil {
+			slog.Warn("failed to marshal job metadata", "component", "scheduler", "task", task.Name, "error", err)
+		} else if err := s.jobService.UpdateMetadata(persistCtx, jobID, string(b)); err != nil {
+			slog.Warn("failed to store job metadata", "component", "scheduler", "task", task.Name, "job_id", jobID, "error", err)
 		}
+	}
 
-		// Task settings are written before the job is finalised, so anyone who
-		// observes a finished job also sees the task's updated status.
-		if runErr != nil {
-			s.setStatus(ctx, task, TaskStatusFailed)
-			if err := s.jobService.Fail(ctx, job.ID, runErr.Error()); err != nil {
-				slog.Warn("failed to mark job failed", "component", "scheduler", "job_id", job.ID, "error", err)
-			}
-			return runErr
+	// Task settings are written before the job is finalised, so anyone who
+	// observes a finished job also sees the task's updated status.
+	if runErr != nil {
+		s.setStatus(persistCtx, task, TaskStatusFailed)
+		if err := s.jobService.Fail(persistCtx, jobID, runErr.Error()); err != nil {
+			slog.Warn("failed to mark job failed", "component", "scheduler", "job_id", jobID, "error", err)
 		}
+		return runErr
+	}
 
-		s.recordRun(ctx, task, TaskStatusSuccess)
-		if err := s.jobService.Complete(ctx, job.ID); err != nil {
-			slog.Warn("failed to mark job completed", "component", "scheduler", "job_id", job.ID, "error", err)
-		}
-		return nil
-	})
-
-	return job.ID, nil
+	s.recordRun(persistCtx, task, TaskStatusSuccess)
+	if err := s.jobService.Complete(persistCtx, jobID); err != nil {
+		slog.Warn("failed to mark job completed", "component", "scheduler", "job_id", jobID, "error", err)
+	}
+	return nil
 }
 
 // task returns the registered task with the given name.

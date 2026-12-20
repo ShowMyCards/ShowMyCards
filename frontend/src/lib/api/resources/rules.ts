@@ -69,7 +69,7 @@ export interface ListRulesParams {
  *
  * @example
  * ```ts
- * import { rulesApi } from '#lib/api/index.ts';
+ * import { rulesApi } from '#lib/api/resources/rules';
  *
  * // List all enabled rules
  * const rules = await rulesApi.list({ enabled: true });
