@@ -25,23 +25,21 @@ type SetLister interface {
 
 // SetDataService handles set data download and import
 type SetDataService struct {
-	db              *gorm.DB
-	jobService      *JobService
-	settingsService *SettingsService
-	scryfallClient  SetLister
-	dataDir         string
-	httpClient      *http.Client
+	db             *gorm.DB
+	jobService     *JobService
+	scryfallClient SetLister
+	dataDir        string
+	httpClient     *http.Client
 }
 
 // NewSetDataService creates a new set data service
-func NewSetDataService(db *gorm.DB, jobService *JobService, settingsService *SettingsService, scryfallClient SetLister, dataDir string) *SetDataService {
+func NewSetDataService(db *gorm.DB, jobService *JobService, scryfallClient SetLister, dataDir string) *SetDataService {
 	return &SetDataService{
-		db:              db,
-		jobService:      jobService,
-		settingsService: settingsService,
-		scryfallClient:  scryfallClient,
-		dataDir:         dataDir,
-		httpClient:      &http.Client{Timeout: 30 * time.Second},
+		db:             db,
+		jobService:     jobService,
+		scryfallClient: scryfallClient,
+		dataDir:        dataDir,
+		httpClient:     &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
@@ -56,11 +54,6 @@ type SetJobMetadata struct {
 	FailureExamples []string `json:"failure_examples"`
 }
 
-// CreateImportJob creates a new job for set data import
-func (s *SetDataService) CreateImportJob(ctx context.Context) (*models.Job, error) {
-	return s.jobService.Create(ctx, models.JobTypeSetDataImport, "{}")
-}
-
 // HasSetData checks if set data exists in the database
 func (s *SetDataService) HasSetData() (bool, error) {
 	var count int64
@@ -70,82 +63,10 @@ func (s *SetDataService) HasSetData() (bool, error) {
 	return count > 0, nil
 }
 
-// TriggerInitialImport triggers an initial set data import if no data exists
-func (s *SetDataService) TriggerInitialImport(ctx context.Context) error {
-	hasData, err := s.HasSetData()
-	if err != nil {
-		return fmt.Errorf("failed to check for existing set data: %w", err)
-	}
-
-	if hasData {
-		slog.Info("set data already exists, skipping initial import")
-		return nil
-	}
-
-	slog.Info("no set data found, triggering initial import")
-
-	job, err := s.CreateImportJob(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to create initial set import job: %w", err)
-	}
-
-	slog.Info("initial set import job created", "job_id", job.ID)
-
-	// Record that an import was just triggered so the scheduler's catch-up
-	// doesn't create a duplicate job before this one finishes.
-	if err := s.settingsService.SetTime(ctx, "set_data_update_last_run", time.Now()); err != nil {
-		slog.Warn("failed to record initial set import time", "error", err)
-	}
-
-	go func() {
-		if err := s.DownloadAndImport(ctx, job.ID); err != nil {
-			slog.Error("initial set data import failed", "error", err)
-		} else {
-			slog.Info("initial set data import completed successfully")
-		}
-	}()
-
-	return nil
-}
-
-// DownloadAndImport downloads and imports set data from Scryfall
+// DownloadAndImport downloads and imports set data from Scryfall into
+// the given job, writing progress to the job's metadata. It does not manage
+// the job's lifecycle or the task's settings: the scheduler does that.
 func (s *SetDataService) DownloadAndImport(ctx context.Context, jobID uint) error {
-	if err := s.jobService.Start(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to start job: %w", err)
-	}
-
-	if err := s.settingsService.Set(ctx, "set_data_update_last_status", "in_progress"); err != nil {
-		slog.Warn("failed to update status setting", "error", err)
-	}
-
-	if err := s.downloadAndImportInternal(ctx, jobID); err != nil {
-		if failErr := s.jobService.Fail(ctx, jobID, err.Error()); failErr != nil {
-			slog.Error("failed to mark job as failed", "job_id", jobID, "error", failErr)
-		}
-		if setErr := s.settingsService.Set(ctx, "set_data_update_last_status", "failed"); setErr != nil {
-			slog.Warn("failed to update status setting", "key", "set_data_update_last_status", "error", setErr)
-		}
-		if setErr := s.settingsService.SetTime(ctx, "set_data_update_last_run", time.Now()); setErr != nil {
-			slog.Warn("failed to update time setting", "key", "set_data_update_last_run", "error", setErr)
-		}
-		return err
-	}
-
-	if err := s.jobService.Complete(ctx, jobID); err != nil {
-		return fmt.Errorf("failed to complete job: %w", err)
-	}
-
-	if setErr := s.settingsService.Set(ctx, "set_data_update_last_status", "success"); setErr != nil {
-		slog.Warn("failed to update status setting", "key", "set_data_update_last_status", "error", setErr)
-	}
-	if setErr := s.settingsService.SetTime(ctx, "set_data_update_last_run", time.Now()); setErr != nil {
-		slog.Warn("failed to update time setting", "key", "set_data_update_last_run", "error", setErr)
-	}
-
-	return nil
-}
-
-func (s *SetDataService) downloadAndImportInternal(ctx context.Context, jobID uint) error {
 	// Step 1: Fetch sets from Scryfall
 	s.updateJobMetadata(ctx, jobID, SetJobMetadata{Phase: "fetching"})
 
