@@ -128,14 +128,21 @@
 		fill: currentColor;
 	}
 
-	/* Rarity colors from keyrune.css */
-	.rarity-common {
-		color: #1a1718;
+	/* Scryfall set SVGs often carry hardcoded fill="#000" / fill="#444" (and
+	   rarely stroke="#000") on inner <path>/<g> elements, which overrides
+	   inherited fill on <svg>. Re-bind explicit non-"none" fill/stroke so
+	   rarity colours, foil gradients, and dark themes apply to every icon. */
+	.set-icon :global(svg [fill]:not([fill='none' i])) {
+		fill: currentColor;
 	}
 
-	:global([data-theme='dark']) .rarity-common,
-	:global(.dark) .rarity-common {
-		color: oklch(0.9 0 0);
+	.set-icon :global(svg [stroke]:not([stroke='none' i])) {
+		stroke: currentColor;
+	}
+
+	/* Rarity colors from keyrune.css; common adapts to every light & dark theme */
+	.rarity-common {
+		color: var(--color-base-content, #1a1718);
 	}
 
 	.rarity-uncommon {
@@ -151,7 +158,12 @@
 	}
 
 	/* Foil effect - rainbow gradient matching keyrune.css */
-	.foil :global(svg) {
+	.set-icon.foil :global(svg),
+	.set-icon.foil :global(svg [fill]:not([fill='none' i])) {
 		fill: url(#foil-gradient);
+	}
+
+	.set-icon.foil :global(svg [stroke]:not([stroke='none' i])) {
+		stroke: url(#foil-gradient);
 	}
 </style>
