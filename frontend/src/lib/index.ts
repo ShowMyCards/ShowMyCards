@@ -169,6 +169,7 @@ export {
 	isFoilTreatment
 } from './utils/card-treatment';
 export { getDisplayName } from './utils/card-name';
+export { cardSearchParams } from './utils/card-link';
 export { sortCardsBySetAndCollector } from './utils/sort-cards';
 export { compareStorageLocations } from './utils/sort-storage';
 export { groupCardsByTreatment } from './utils/search-results';
