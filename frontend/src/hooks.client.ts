@@ -15,22 +15,15 @@ export const handleError: HandleClientError = ({ kind, error, event }) => {
 	const status = kind === 'framework' ? error.status : 500;
 	const message = kind === 'framework' ? error.message : 'Internal Error';
 
-	// Log error to console in development
-	if (import.meta.env.DEV) {
-		console.error('Client error:', {
-			kind,
-			error,
-			event: event.url.pathname,
-			status,
-			message
-		});
-	}
-
-	// In production, you could send errors to an error tracking service
-	// Example: Sentry, LogRocket, etc.
-	// if (import.meta.env.PROD) {
-	//   reportErrorToService({ error, event, status, message });
-	// }
+	// Always log: in production this is the only trace of a client-side crash
+	// (e.g. a hydration failure), since the server responded successfully.
+	console.error('Client error:', {
+		kind,
+		error,
+		event: event.url.pathname,
+		status,
+		message
+	});
 
 	// Provide user-friendly error messages
 	const userMessage = getUserFriendlyMessage(status, message, error);

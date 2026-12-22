@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { inventoryCard, inventoryItem } from '#lib/test/fixtures/inventory.ts';
-import { fetchAllInventoryCards } from './inventory-cards';
+import { countInventoryRecords, fetchAllInventoryCards } from './inventory-cards';
 
 function page(data: ReturnType<typeof inventoryCard>[], totalPages = 1) {
 	return new Response(JSON.stringify({ data, total_pages: totalPages }), {
@@ -38,6 +38,27 @@ describe('fetchAllInventoryCards', () => {
 		}
 	});
 
+	it('passes the storage location filter and merges a printing split across pages (#258)', async () => {
+		const nonfoil = inventoryItem(1, { quantity: 1 });
+		const foil = inventoryItem(2, { quantity: 1, treatment: 'foil' });
+		const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+			const requestedPage = new URL(String(input)).searchParams.get('page');
+			return requestedPage === '1'
+				? page([inventoryCard('printing-1', [nonfoil])], 2)
+				: page([inventoryCard('printing-1', [foil])], 2);
+		});
+
+		const result = await fetchAllInventoryCards(fetchMock, 'null');
+
+		expect(result.map((card) => card.id)).toEqual(['printing-1']);
+		expect(result[0].inventory.this_printing).toEqual([nonfoil, foil]);
+		expect(result[0].inventory.total_quantity).toBe(2);
+		expect(countInventoryRecords(result)).toBe(2);
+		for (const [input] of fetchMock.mock.calls) {
+			expect(new URL(String(input)).searchParams.get('storage_location_id')).toBe('null');
+		}
+	});
+
 	it('continues beyond the first batch of pages', async () => {
 		const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
 			const number = Number(new URL(String(input)).searchParams.get('page'));
@@ -69,7 +90,7 @@ describe('fetchAllInventoryCards', () => {
 			});
 
 			await expect(fetchAllInventoryCards(fetchMock)).rejects.toThrow(
-				'Failed to load all cards (HTTP 503)'
+				'Failed to load cards (HTTP 503)'
 			);
 		}
 	);

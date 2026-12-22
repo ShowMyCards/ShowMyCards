@@ -1,14 +1,10 @@
-import {
-	BACKEND_URL,
-	type InventoryCardsResponse,
-	type StorageLocationWithCount,
-	type InventoryCard
-} from '#lib';
+import { BACKEND_URL, type StorageLocationWithCount } from '#lib';
 import {
 	handleAddInventory,
 	handleDeleteInventory,
 	handleUpdateInventory
 } from '#lib/server/inventory-actions.ts';
+import { countInventoryRecords, fetchAllInventoryCards } from '#lib/server/inventory-cards.ts';
 import { loadStorageLocations } from '#lib/server/storage.ts';
 import type { PageServerLoad, Actions } from './$types';
 import { error } from '@sveltejs/kit';
@@ -33,44 +29,19 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 		const location: StorageLocationWithCount = await locationResponse.json();
 
 		// Fetch ALL cards for this location (for client-side filtering)
-		// First, get page 1 to know total pages
-		const firstPageResponse = await fetch(
-			`${BACKEND_URL}/api/inventory/cards?storage_location_id=${id}&page=1&page_size=100`
-		);
-		if (!firstPageResponse.ok) {
-			throw new Error('Failed to fetch cards');
-		}
-		const firstPageData: InventoryCardsResponse = await firstPageResponse.json();
-		const allCards: InventoryCard[] = firstPageData.data || [];
-		const totalPages = firstPageData.total_pages || 1;
-
-		// Fetch remaining pages in parallel
-		if (totalPages > 1) {
-			const pagePromises = [];
-			for (let page = 2; page <= totalPages; page++) {
-				pagePromises.push(
-					fetch(
-						`${BACKEND_URL}/api/inventory/cards?storage_location_id=${id}&page=${page}&page_size=100`
-					).then((res) => (res.ok ? res.json() : { data: [] }))
-				);
-			}
-
-			const remainingPages = await Promise.all(pagePromises);
-			for (const pageData of remainingPages) {
-				allCards.push(...(pageData.data || []));
-			}
-		}
+		const cards = await fetchAllInventoryCards(fetch, id);
 
 		return {
 			location,
 			allLocations,
-			cards: allCards,
-			totalCards: firstPageData.total_cards
+			cards,
+			totalCards: countInventoryRecords(cards)
 		};
 	} catch (e) {
 		if (e && typeof e === 'object' && 'status' in e) {
 			throw e; // Re-throw SvelteKit errors
 		}
+		console.error(`[inventory/${id}] Failed to load storage location cards:`, e);
 		return {
 			error: e instanceof Error ? e.message : 'Failed to load inventory',
 			location: null,
