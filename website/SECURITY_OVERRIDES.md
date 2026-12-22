@@ -11,6 +11,7 @@ it can be removed.
 | Package | Pinned | Advisory | Severity | Parent (why we need it) | Remove when |
 | --- | --- | --- | --- | --- | --- |
 | `css-what` | `8.1.0` | [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4), [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff) | Moderate | `astro` → `svgo@4.1.0` requires `css-what@^7.0.0`, directly and through `css-select@6`. The fix is only in 8.1.0, a major version outside that range. | `svgo` requires `css-what` `>=8.1.0`, directly and through `css-select`, and `astro` resolves to that `svgo`. |
+| `domutils` | `4.1.2` | [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf), [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr), [GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w), [GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762), [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj), [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp) | High | `astro` → `svgo@4.1.0` → `css-select@6`, which requires `domutils@^3.2.2`. The fix is only in 4.1.0+, a major version outside that range. Safe because `svgo` always passes its own adapter to `css-select`, so `domutils` is imported but never called. | `svgo` depends on `css-select@>=7` (which requires `domutils@^4`), and `astro` resolves to that `svgo`. |
 
 ## Removed overrides
 
