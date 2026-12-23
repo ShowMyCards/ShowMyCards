@@ -55,3 +55,12 @@ website/pnpm-debug.log*
 # Claude Code
 # ============================================
 .claude/
+
+# ============================================
+# Impeccable (design tooling)
+# ============================================
+# Per-developer overrides, hook consent, and hook state. The design system
+# (DESIGN.md, .impeccable/design.json) is committed.
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
