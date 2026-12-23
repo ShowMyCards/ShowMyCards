@@ -35,6 +35,8 @@ func setupInventoryTestApp(t *testing.T) (*fiber.App, *gorm.DB) {
 	handler := NewInventoryHandler(db, services.NewAutoSortService(db))
 
 	app.Get("/api/inventory", handler.List)
+	app.Get("/api/inventory/auto-location", handler.AutoLocation)
+	app.Get("/api/inventory/availability/:oracle_id", handler.Availability)
 	app.Get("/api/inventory/:id", handler.Get)
 	app.Post("/api/inventory", handler.Create)
 	app.Put("/api/inventory/:id", handler.Update)
@@ -772,6 +774,8 @@ func setupInventoryTestAppWithRules(t *testing.T) (*fiber.App, *gorm.DB) {
 	handler := NewInventoryHandler(db, services.NewAutoSortService(db))
 
 	app.Get("/api/inventory", handler.List)
+	app.Get("/api/inventory/auto-location", handler.AutoLocation)
+	app.Get("/api/inventory/availability/:oracle_id", handler.Availability)
 	app.Get("/api/inventory/:id", handler.Get)
 	app.Post("/api/inventory", handler.Create)
 	app.Put("/api/inventory/:id", handler.Update)
@@ -2338,5 +2342,39 @@ func TestByOracle_LocationsSortedBySortOrder(t *testing.T) {
 		if result.Locations[i].Name != w {
 			t.Errorf("location[%d] = %q, want %q", i, result.Locations[i].Name, w)
 		}
+	}
+}
+
+func TestSplitMove_ConsolidatesDuplicateDestinationRows(t *testing.T) {
+	app, db := setupFullInventoryTestApp(t)
+
+	source := createTestStorageLocation(t, db)
+	dest := createTestStorageLocation(t, db)
+	row := createTestInventoryItem(t, db, "card-1", 3, &source.ID)
+	// The destination already holds the stack split across two rows (legacy data).
+	oldest := createTestInventoryItem(t, db, "card-1", 1, &dest.ID)
+	createTestInventoryItem(t, db, "card-1", 2, &dest.ID)
+
+	resp := splitMoveRequest(t, app, row.ID, fmt.Sprintf(`{"quantity": 1, "storage_location_id": %d}`, dest.ID))
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+	}
+
+	var result SplitMoveResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if result.Destination.ID != oldest.ID || result.Destination.Quantity != 4 {
+		t.Errorf("expected destination to be the oldest row (id %d) with quantity 4, got id %d quantity %d",
+			oldest.ID, result.Destination.ID, result.Destination.Quantity)
+	}
+
+	// Exactly one row remains at the destination, holding all four copies.
+	var destRows []models.Inventory
+	db.Where("scryfall_id = ? AND storage_location_id = ?", "card-1", dest.ID).Find(&destRows)
+	if len(destRows) != 1 || destRows[0].Quantity != 4 {
+		t.Errorf("expected one destination row of qty 4, got %+v", destRows)
 	}
 }

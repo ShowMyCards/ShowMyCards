@@ -208,8 +208,13 @@ Go types are mapped to TypeScript as follows:
   - Query params: `scryfall_id`, `storage_location_id` (or "null" for unassigned)
 - `GET /api/inventory/:id` - Get single inventory item with storage location
 - `POST /api/inventory` - Create inventory item (auto-evaluates sorting rules if no storage location)
+  - `unassigned: true` skips the sorting rules (400 together with `storage_location_id`)
+  - `merge: true` adds the quantity to the oldest row of the same stack (printing,
+    treatment, resolved location) and returns it with 200; without such a row it inserts (201)
 - `PUT /api/inventory/:id` - Update inventory item (partial updates, `clear_storage` flag)
 - `DELETE /api/inventory/:id` - Delete inventory item
+- `POST /api/inventory/:id/split-move` - Move `quantity` copies of a stack to `storage_location_id`
+  (absent = unassigned); the source stack and the destination stack each end up as a single row
 - `GET /api/inventory/cards` - List inventory as enhanced card results with Scryfall data
   - Query params: `page`, `page_size`, `storage_location_id`
 - `GET /api/inventory/by-oracle/:oracle_id` - Get all printings of a card by oracle ID
@@ -217,6 +222,11 @@ Go types are mapped to TypeScript as follows:
   (package `cardquery`); every match in one response, newest first unless `order:`
   - Query params: `q`, `storage_location_id` (or "null" for unassigned; absent = everything)
   - Invalid or unsupported queries return 400 `{error, code, keyword}`
+- `GET /api/inventory/auto-location` - Where the sorting rules would put a new copy (same code as
+  Create); `{storage_location}` or null when the card is unknown or no rule matches; 500 on failure
+  - Query params: `scryfall_id` (required), `treatment`
+- `GET /api/inventory/availability/:oracle_id` - Copies of a card owned, decked and free for decks,
+  plus free copies per owned printing (`printings`)
 - `GET /api/inventory/unassigned/count` - Count inventory items without storage location
 - `POST /api/inventory/batch/move` - Batch move items to a storage location
 - `DELETE /api/inventory/batch` - Batch delete inventory items
@@ -446,6 +456,9 @@ These types are exported to TypeScript via tygo and used in API responses.
 - **InventoryCardsResponse** - Paginated card results with inventory data
 - **ExistingPrintingInfo** - Info about a printing in inventory (scryfall_id, treatment, quantity, location)
 - **ByOracleResponse** - All printings of a card by oracle ID with unique locations
+- **AutoLocationResponse** - The storage location the sorting rules would pick (`storage_location` is
+  untyped in the generated TypeScript: `tygo.yaml` has no mapping for `models.StorageLocation`)
+- **SplitMoveRequest/Response** - Moving part of a stack
 - **BatchMoveRequest/Response** - Batch move operations
 - **BatchDeleteRequest/Response** - Batch delete operations
 - **ResortRequest/ResortMovement/ResortResponse** - Re-sorting inventory against rules
