@@ -1,6 +1,7 @@
 package api
 
 import (
+	"backend/cardquery"
 	"backend/models"
 	"backend/scryfall"
 	"backend/services"
@@ -17,7 +18,10 @@ import (
 	"gorm.io/gorm"
 )
 
-var languageClauseRegExp = regexp.MustCompile(`(?i)(^|\s)[-!]?(l|lang):`)
+// languageClauseRegExp matches a typed language clause. `language:` is the
+// local engine's alias (cardquery); the frontend mirrors this pattern in
+// frontend/src/lib/utils/language-clause.ts.
+var languageClauseRegExp = regexp.MustCompile(`(?i)(^|\s)[-!]?(l|lang|language):`)
 
 // cardSource is the part of the Scryfall client the search handler uses.
 type cardSource interface {
@@ -46,9 +50,10 @@ func NewSearchHandler(client cardSource, db *gorm.DB, settingsService *services.
 }
 
 // SearchResponse wraps search results with pagination metadata. Each result
-// carries its inventory data and per-Oracle deck availability. Warnings holds
-// Scryfall's non-fatal notes about the query (e.g. an invalid clause it
-// ignored) and is always present, possibly empty.
+// carries its inventory data and deck availability: per card, plus the free
+// copies of each owned printing (`deck.printings`) for the per-printing badge.
+// Warnings holds Scryfall's non-fatal notes about the query (e.g. an invalid
+// clause it ignored) and is always present, possibly empty.
 // tygo:export
 type SearchResponse struct {
 	Data       []InventoryCard `json:"data"`
@@ -69,13 +74,28 @@ type CardPrices struct {
 	Tix       string `json:"tix,omitempty"`
 }
 
+// CardLegality is one format in which a card is playable (legal or restricted).
+// tygo:export
+type CardLegality struct {
+	Format     string `json:"format"` // Scryfall legalities key
+	Name       string `json:"name"`
+	Restricted bool   `json:"restricted,omitempty"`
+}
+
 // CardResult represents a card in search results
 // tygo:export
 type CardResult struct {
-	ID              string     `json:"id"`
-	OracleID        string     `json:"oracle_id"`
-	Name            string     `json:"name"`
-	PrintedName     *string    `json:"printed_name,omitempty"`
+	ID          string  `json:"id"`
+	OracleID    string  `json:"oracle_id"`
+	Name        string  `json:"name"`
+	PrintedName *string `json:"printed_name,omitempty"`
+	// OracleText is the English Oracle text. Multi-face cards join their faces'
+	// text with a "\n//\n" line, in face order.
+	OracleText string `json:"oracle_text,omitempty"`
+	// PrintedText is the text as printed on a non-English card, in its
+	// language, joined across faces like OracleText. Empty for English cards
+	// and when Scryfall has no localized text.
+	PrintedText     string     `json:"printed_text,omitempty"`
 	SetCode         string     `json:"set_code,omitempty"`
 	SetName         string     `json:"set_name,omitempty"`
 	CollectorNumber string     `json:"collector_number,omitempty"`
@@ -87,6 +107,11 @@ type CardResult struct {
 	PromoTypes      []string   `json:"promo_types,omitempty"`
 	EDHRECRank      *int       `json:"edhrec_rank,omitempty"`
 	Prices          CardPrices `json:"prices"`
+	// Legalities lists the supported paper formats in which the card is
+	// playable (legal or restricted), in display order. Nil for deck extras
+	// (tokens, emblems, art cards, ...) where format legality does not apply;
+	// an empty slice for real cards not legal in any format.
+	Legalities []CardLegality `json:"legalities" tstype:"CardLegality[] | null"`
 }
 
 // CardInventoryData represents inventory information for a card
@@ -109,6 +134,15 @@ func (h *SearchHandler) Search(c fiber.Ctx) error {
 	q := c.Query("q")
 	if q == "" {
 		return utils.ReturnError(c, fiber.StatusBadRequest, "query parameter 'q' is required")
+	}
+
+	// finish:, qty and free describe your copies; Scryfall can't answer them.
+	if keyword := cardquery.CollectionOnlyKeyword(q); keyword != "" {
+		return c.Status(fiber.StatusBadRequest).JSON(QueryErrorResponse{
+			Error:   fmt.Sprintf("`%s` only works in your collection", keyword),
+			Code:    "collection_only",
+			Keyword: keyword,
+		})
 	}
 
 	page := fiber.Query[int](c, "page", 1)
@@ -259,7 +293,7 @@ func (h *SearchHandler) inventoryCards(
 	for i := range enhanced {
 		results[i] = InventoryCard{
 			EnhancedCardResult: enhanced[i],
-			Deck:               newDeckAvailability(availability.OracleAvailabilityFor(enhanced[i].OracleID)),
+			Deck:               deckAvailability(availability, enhanced[i].OracleID),
 		}
 	}
 	return results, nil

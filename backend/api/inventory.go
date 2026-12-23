@@ -276,20 +276,27 @@ func (h *InventoryHandler) Delete(c fiber.Ctx) error {
 // Owned is total owned, Decked is copies locked by demand-zone deck items
 // (owned − free), and Free is copies not committed to any deck. Finish is not yet
 // part of this calculation (an M1 limitation, see the allocation service).
+//
+// Printings maps each owned printing (scryfall_id) to how many of its copies
+// can go into another deck without leaving any deck short (see
+// services.AvailabilityMap.PrintingFree). Each value is an "up to" figure, so
+// the values of one card can add up to more than Free.
 // tygo:export
 type DeckAvailability struct {
-	Owned  int `json:"owned"`
-	Decked int `json:"decked"`
-	Free   int `json:"free"`
+	Owned     int            `json:"owned"`
+	Decked    int            `json:"decked"`
+	Free      int            `json:"free"`
+	Printings map[string]int `json:"printings,omitempty"`
 }
 
-// newDeckAvailability converts an Oracle's allocation result into the
-// owned / decked / free summary served to the frontend.
-func newDeckAvailability(oa services.OracleAvailability) DeckAvailability {
+// deckAvailability maps the allocation service's result for one card to the API shape.
+func deckAvailability(m services.AvailabilityMap, oracleID string) DeckAvailability {
+	oa := m.OracleAvailabilityFor(oracleID)
 	return DeckAvailability{
-		Owned:  oa.Owned,
-		Decked: oa.Owned - oa.Free,
-		Free:   oa.Free,
+		Owned:     oa.Owned,
+		Decked:    oa.Owned - oa.Free,
+		Free:      oa.Free,
+		Printings: m.PrintingsFree(oracleID),
 	}
 }
 
@@ -434,7 +441,7 @@ func (h *InventoryHandler) ListAsCards(c fiber.Ctx) error {
 	for i := range enhancedResults {
 		cards[i] = InventoryCard{
 			EnhancedCardResult: enhancedResults[i],
-			Deck:               newDeckAvailability(availability.OracleAvailabilityFor(enhancedResults[i].OracleID)),
+			Deck:               deckAvailability(availability, enhancedResults[i].OracleID),
 		}
 	}
 

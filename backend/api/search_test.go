@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"backend/models"
 	"backend/scryfall"
 	"backend/services"
 	"backend/utils"
@@ -68,9 +69,12 @@ func setupSearchTestApp(t *testing.T, source cardSource) *fiber.App {
 // settings service so a test can change saved search settings.
 func setupSearchTestAppWithSettings(t *testing.T, source cardSource) (*fiber.App, *services.SettingsService) {
 	t.Helper()
-	db := newCardTestDB(t)
-	settings := services.NewSettingsService(db)
-	handler := NewSearchHandler(source, db, settings)
+	s := setupCollectionSearch(t)
+	if err := s.db.AutoMigrate(&models.Setting{}); err != nil {
+		t.Fatalf("failed to migrate settings: %v", err)
+	}
+	settings := services.NewSettingsService(s.db)
+	handler := NewSearchHandler(source, s.db, settings)
 	app := fiber.New()
 	app.Get("/api/search", handler.Search)
 	app.Get("/api/search/autocomplete", handler.Autocomplete)
@@ -328,70 +332,6 @@ func TestSearch_CardImage(t *testing.T) {
 	}
 }
 
-func TestAutocomplete(t *testing.T) {
-	notFound := &goscryfall.Error{Status: http.StatusNotFound, Code: "not_found"}
-	cases := []struct {
-		name           string
-		query          string
-		autocomplete   func(string) ([]string, error)
-		fuzzyName      func(string) (string, error)
-		want           []string
-		wantFuzzyCalls int
-	}{
-		{
-			name:         "prefix matches skip the fuzzy lookup and are capped at five",
-			query:        "lightning",
-			autocomplete: func(string) ([]string, error) { return []string{"a", "b", "c", "d", "e", "f"}, nil },
-			want:         []string{"a", "b", "c", "d", "e"},
-		},
-		{
-			name:           "a typo falls back to the fuzzy name match",
-			query:          "lightnig bolt",
-			autocomplete:   func(string) ([]string, error) { return []string{}, nil },
-			fuzzyName:      func(string) (string, error) { return "Lightning Bolt", nil },
-			want:           []string{"Lightning Bolt"},
-			wantFuzzyCalls: 1,
-		},
-		{
-			name:           "no fuzzy match gives no suggestions",
-			query:          "t:dragon c:r",
-			autocomplete:   func(string) ([]string, error) { return nil, nil },
-			fuzzyName:      func(string) (string, error) { return "", notFound },
-			want:           []string{},
-			wantFuzzyCalls: 1,
-		},
-		{
-			name:         "an autocomplete failure skips the fuzzy lookup",
-			query:        "bolt",
-			autocomplete: func(string) ([]string, error) { return nil, errors.New("upstream down") },
-			want:         []string{},
-		},
-		{
-			name:  "queries under two characters are not looked up",
-			query: "l",
-			want:  []string{},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			source := &searchCardSource{autocomplete: tc.autocomplete, fuzzyName: tc.fuzzyName}
-			app := setupSearchTestApp(t, source)
-
-			resp := doSearch(t, app, "/api/search/autocomplete?q="+url.QueryEscape(tc.query))
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
-			}
-			body := decodeJSON[AutocompleteResponse](t, resp)
-			if body.Suggestions == nil || !slices.Equal(body.Suggestions, tc.want) {
-				t.Errorf("expected suggestions %q, got %#v", tc.want, body.Suggestions)
-			}
-			if source.fuzzyCalls != tc.wantFuzzyCalls {
-				t.Errorf("expected %d fuzzy lookups, got %d", tc.wantFuzzyCalls, source.fuzzyCalls)
-			}
-		})
-	}
-}
-
 func TestHasLanguageClause(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -400,6 +340,8 @@ func TestHasLanguageClause(t *testing.T) {
 	}{
 		{"short form", "l:de", true},
 		{"long form", "lang:german", true},
+		{"engine alias", "language:ja", true},
+		{"negated alias", "-language:en", true},
 		{"uppercase", "L:EN", true},
 		{"mixed case lang", "LaNg:fr", true},
 		{"negated short", "-l:en", true},
@@ -530,6 +472,70 @@ func TestSearch_UniqueMode(t *testing.T) {
 			}
 			if source.lastOpts.UniqueMode != tc.want {
 				t.Errorf("unique mode = %q, want %q", source.lastOpts.UniqueMode, tc.want)
+			}
+		})
+	}
+}
+
+func TestAutocomplete(t *testing.T) {
+	notFound := &goscryfall.Error{Status: http.StatusNotFound, Code: "not_found"}
+	cases := []struct {
+		name           string
+		query          string
+		autocomplete   func(string) ([]string, error)
+		fuzzyName      func(string) (string, error)
+		want           []string
+		wantFuzzyCalls int
+	}{
+		{
+			name:         "prefix matches skip the fuzzy lookup and are capped at five",
+			query:        "lightning",
+			autocomplete: func(string) ([]string, error) { return []string{"a", "b", "c", "d", "e", "f"}, nil },
+			want:         []string{"a", "b", "c", "d", "e"},
+		},
+		{
+			name:           "a typo falls back to the fuzzy name match",
+			query:          "lightnig bolt",
+			autocomplete:   func(string) ([]string, error) { return []string{}, nil },
+			fuzzyName:      func(string) (string, error) { return "Lightning Bolt", nil },
+			want:           []string{"Lightning Bolt"},
+			wantFuzzyCalls: 1,
+		},
+		{
+			name:           "no fuzzy match gives no suggestions",
+			query:          "t:dragon c:r",
+			autocomplete:   func(string) ([]string, error) { return nil, nil },
+			fuzzyName:      func(string) (string, error) { return "", notFound },
+			want:           []string{},
+			wantFuzzyCalls: 1,
+		},
+		{
+			name:         "an autocomplete failure skips the fuzzy lookup",
+			query:        "bolt",
+			autocomplete: func(string) ([]string, error) { return nil, errors.New("upstream down") },
+			want:         []string{},
+		},
+		{
+			name:  "queries under two characters are not looked up",
+			query: "l",
+			want:  []string{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &searchCardSource{autocomplete: tc.autocomplete, fuzzyName: tc.fuzzyName}
+			app := setupSearchTestApp(t, source)
+
+			resp := doSearch(t, app, "/api/search/autocomplete?q="+url.QueryEscape(tc.query))
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
+			}
+			body := decodeJSON[AutocompleteResponse](t, resp)
+			if body.Suggestions == nil || !slices.Equal(body.Suggestions, tc.want) {
+				t.Errorf("expected suggestions %q, got %#v", tc.want, body.Suggestions)
+			}
+			if source.fuzzyCalls != tc.wantFuzzyCalls {
+				t.Errorf("expected %d fuzzy lookups, got %d", tc.wantFuzzyCalls, source.fuzzyCalls)
 			}
 		})
 	}

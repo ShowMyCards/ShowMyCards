@@ -23,3 +23,10 @@ const (
 	// DefaultJobRetentionDays is the default number of days to retain completed jobs
 	DefaultJobRetentionDays = 30
 )
+
+// Legality constants
+const (
+	// LegalityFormatCount is the number of supported paper formats checked by
+	// backend/legality. Keep in sync with backend/legality/formats.go.
+	LegalityFormatCount = 9
+)

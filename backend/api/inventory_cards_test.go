@@ -38,19 +38,6 @@ func setupInventoryCardsTestApp(t *testing.T) (*fiber.App, *gorm.DB) {
 	return app, db
 }
 
-func addDeckItemDemand(t *testing.T, db *gorm.DB, deckID uint, oracleID string, qty int) {
-	t.Helper()
-	item := models.DeckItem{
-		DeckID:          deckID,
-		OracleID:        oracleID,
-		DesiredQuantity: qty,
-		Zone:            models.ZoneMain,
-	}
-	if err := db.Create(&item).Error; err != nil {
-		t.Fatalf("failed to create deck item: %v", err)
-	}
-}
-
 type invCardResp struct {
 	OracleID string `json:"oracle_id"`
 	Name     string `json:"name"`

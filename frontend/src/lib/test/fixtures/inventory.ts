@@ -28,6 +28,7 @@ export function inventoryCard(
 		color_identity: ['R'],
 		finishes: ['nonfoil', 'foil'],
 		prices: { usd: '5.00', usd_foil: '10.00' },
+		legalities: [],
 		inventory: {
 			this_printing: items,
 			other_printings: [],
