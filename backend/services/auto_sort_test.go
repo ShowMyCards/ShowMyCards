@@ -3,6 +3,7 @@ package services
 import (
 	"backend/models"
 	"context"
+	"errors"
 	"testing"
 
 	"gorm.io/driver/sqlite"
@@ -88,8 +89,8 @@ func TestAutoSort_DetermineStorageLocation_CardNotFound(t *testing.T) {
 	ctx := context.Background()
 
 	locationID, err := service.DetermineStorageLocation(ctx, "nonexistent-card-id", "nonfoil")
-	if err == nil {
-		t.Error("expected error for nonexistent card, got nil")
+	if !errors.Is(err, ErrCardNotInCatalog) {
+		t.Errorf("expected ErrCardNotInCatalog for nonexistent card, got %v", err)
 	}
 	if locationID != nil {
 		t.Errorf("expected nil location ID, got %v", *locationID)
@@ -135,8 +136,8 @@ func TestAutoSort_DetermineStorageLocation_NoMatchingRule(t *testing.T) {
 	ctx := context.Background()
 
 	locationID, err := service.DetermineStorageLocation(ctx, blueCard.ScryfallID, "nonfoil")
-	if err == nil {
-		t.Error("expected error when no rule matches, got nil")
+	if !errors.Is(err, ErrNoMatchingRule) {
+		t.Errorf("expected ErrNoMatchingRule when no rule matches, got %v", err)
 	}
 	if locationID != nil {
 		t.Errorf("expected nil location ID when no rule matches, got %v", *locationID)
