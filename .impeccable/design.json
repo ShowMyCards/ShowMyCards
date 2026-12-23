@@ -1,0 +1,497 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T02:40:56+00:00",
+  "title": "Design System: ShowMyCards",
+  "extensions": {
+    "colorMeta": {
+      "ink-shelf": {
+        "role": "neutral",
+        "displayName": "Ink Shelf",
+        "canonical": "oklch(21.15% 0.012 254.09)",
+        "tonalRamp": [
+          "oklch(15% 0.005 254.09)",
+          "oklch(25% 0.009 254.09)",
+          "oklch(35% 0.012 254.09)",
+          "oklch(45% 0.012 254.09)",
+          "oklch(55% 0.012 254.09)",
+          "oklch(65% 0.012 254.09)",
+          "oklch(80% 0.009 254.09)",
+          "oklch(95% 0.005 254.09)"
+        ]
+      },
+      "slate-drawer": {
+        "role": "neutral",
+        "displayName": "Slate Drawer",
+        "canonical": "oklch(23.26% 0.014 253.1)",
+        "tonalRamp": [
+          "oklch(15% 0.006 253.1)",
+          "oklch(25% 0.011 253.1)",
+          "oklch(35% 0.014 253.1)",
+          "oklch(45% 0.014 253.1)",
+          "oklch(55% 0.014 253.1)",
+          "oklch(65% 0.014 253.1)",
+          "oklch(80% 0.011 253.1)",
+          "oklch(95% 0.006 253.1)"
+        ]
+      },
+      "slate-page": {
+        "role": "neutral",
+        "displayName": "Slate Page",
+        "canonical": "oklch(25.33% 0.016 252.42)",
+        "tonalRamp": [
+          "oklch(15% 0.007 252.42)",
+          "oklch(25% 0.012 252.42)",
+          "oklch(35% 0.016 252.42)",
+          "oklch(45% 0.016 252.42)",
+          "oklch(55% 0.016 252.42)",
+          "oklch(65% 0.016 252.42)",
+          "oklch(80% 0.012 252.42)",
+          "oklch(95% 0.007 252.42)"
+        ]
+      },
+      "paper-white": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "oklch(97.807% 0.029 256.847)",
+        "tonalRamp": [
+          "oklch(15% 0.013 256.847)",
+          "oklch(25% 0.022 256.847)",
+          "oklch(35% 0.029 256.847)",
+          "oklch(45% 0.029 256.847)",
+          "oklch(55% 0.029 256.847)",
+          "oklch(65% 0.029 256.847)",
+          "oklch(80% 0.022 256.847)",
+          "oklch(95% 0.013 256.847)"
+        ]
+      },
+      "index-violet": {
+        "role": "primary",
+        "displayName": "Index Violet",
+        "canonical": "oklch(58% 0.233 277.117)",
+        "tonalRamp": [
+          "oklch(15% 0.09 277.117)",
+          "oklch(25% 0.15 277.117)",
+          "oklch(35% 0.2 277.117)",
+          "oklch(45% 0.2 277.117)",
+          "oklch(55% 0.2 277.117)",
+          "oklch(65% 0.2 277.117)",
+          "oklch(80% 0.15 277.117)",
+          "oklch(95% 0.09 277.117)"
+        ]
+      },
+      "index-violet-ink": {
+        "role": "primary",
+        "displayName": "Index Violet Ink",
+        "canonical": "oklch(96% 0.018 272.314)",
+        "tonalRamp": [
+          "oklch(15% 0.008 272.314)",
+          "oklch(25% 0.013 272.314)",
+          "oklch(35% 0.018 272.314)",
+          "oklch(45% 0.018 272.314)",
+          "oklch(55% 0.018 272.314)",
+          "oklch(65% 0.018 272.314)",
+          "oklch(80% 0.013 272.314)",
+          "oklch(95% 0.008 272.314)"
+        ]
+      },
+      "sleeve-pink": {
+        "role": "secondary",
+        "displayName": "Sleeve Pink",
+        "canonical": "oklch(65% 0.241 354.308)",
+        "tonalRamp": [
+          "oklch(15% 0.09 354.308)",
+          "oklch(25% 0.15 354.308)",
+          "oklch(35% 0.2 354.308)",
+          "oklch(45% 0.2 354.308)",
+          "oklch(55% 0.2 354.308)",
+          "oklch(65% 0.2 354.308)",
+          "oklch(80% 0.15 354.308)",
+          "oklch(95% 0.09 354.308)"
+        ]
+      },
+      "sleeve-pink-ink": {
+        "role": "secondary",
+        "displayName": "Sleeve Pink Ink",
+        "canonical": "oklch(94% 0.028 342.258)",
+        "tonalRamp": [
+          "oklch(15% 0.013 342.258)",
+          "oklch(25% 0.021 342.258)",
+          "oklch(35% 0.028 342.258)",
+          "oklch(45% 0.028 342.258)",
+          "oklch(55% 0.028 342.258)",
+          "oklch(65% 0.028 342.258)",
+          "oklch(80% 0.021 342.258)",
+          "oklch(95% 0.013 342.258)"
+        ]
+      },
+      "tab-teal": {
+        "role": "tertiary",
+        "displayName": "Tab Teal",
+        "canonical": "oklch(77% 0.152 181.912)",
+        "tonalRamp": [
+          "oklch(15% 0.068 181.912)",
+          "oklch(25% 0.114 181.912)",
+          "oklch(35% 0.152 181.912)",
+          "oklch(45% 0.152 181.912)",
+          "oklch(55% 0.152 181.912)",
+          "oklch(65% 0.152 181.912)",
+          "oklch(80% 0.114 181.912)",
+          "oklch(95% 0.068 181.912)"
+        ]
+      },
+      "tab-teal-ink": {
+        "role": "tertiary",
+        "displayName": "Tab Teal Ink",
+        "canonical": "oklch(38% 0.063 188.416)",
+        "tonalRamp": [
+          "oklch(15% 0.028 188.416)",
+          "oklch(25% 0.047 188.416)",
+          "oklch(35% 0.063 188.416)",
+          "oklch(45% 0.063 188.416)",
+          "oklch(55% 0.063 188.416)",
+          "oklch(65% 0.063 188.416)",
+          "oklch(80% 0.047 188.416)",
+          "oklch(95% 0.028 188.416)"
+        ]
+      },
+      "void-neutral": {
+        "role": "neutral",
+        "displayName": "Void Neutral",
+        "canonical": "oklch(14% 0.005 285.823)",
+        "tonalRamp": [
+          "oklch(15% 0.002 285.823)",
+          "oklch(25% 0.004 285.823)",
+          "oklch(35% 0.005 285.823)",
+          "oklch(45% 0.005 285.823)",
+          "oklch(55% 0.005 285.823)",
+          "oklch(65% 0.005 285.823)",
+          "oklch(80% 0.004 285.823)",
+          "oklch(95% 0.002 285.823)"
+        ]
+      },
+      "void-neutral-ink": {
+        "role": "neutral",
+        "displayName": "Void Neutral Ink",
+        "canonical": "oklch(92% 0.004 286.32)",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.32)",
+          "oklch(25% 0.003 286.32)",
+          "oklch(35% 0.004 286.32)",
+          "oklch(45% 0.004 286.32)",
+          "oklch(55% 0.004 286.32)",
+          "oklch(65% 0.004 286.32)",
+          "oklch(80% 0.003 286.32)",
+          "oklch(95% 0.002 286.32)"
+        ]
+      },
+      "status-info": {
+        "role": "status",
+        "displayName": "Info",
+        "canonical": "oklch(74% 0.16 232.661)",
+        "tonalRamp": [
+          "oklch(15% 0.072 232.661)",
+          "oklch(25% 0.12 232.661)",
+          "oklch(35% 0.16 232.661)",
+          "oklch(45% 0.16 232.661)",
+          "oklch(55% 0.16 232.661)",
+          "oklch(65% 0.16 232.661)",
+          "oklch(80% 0.12 232.661)",
+          "oklch(95% 0.072 232.661)"
+        ]
+      },
+      "status-success": {
+        "role": "status",
+        "displayName": "Success",
+        "canonical": "oklch(76% 0.177 163.223)",
+        "tonalRamp": [
+          "oklch(15% 0.08 163.223)",
+          "oklch(25% 0.133 163.223)",
+          "oklch(35% 0.177 163.223)",
+          "oklch(45% 0.177 163.223)",
+          "oklch(55% 0.177 163.223)",
+          "oklch(65% 0.177 163.223)",
+          "oklch(80% 0.133 163.223)",
+          "oklch(95% 0.08 163.223)"
+        ]
+      },
+      "status-warning": {
+        "role": "status",
+        "displayName": "Warning",
+        "canonical": "oklch(82% 0.189 84.429)",
+        "tonalRamp": [
+          "oklch(15% 0.085 84.429)",
+          "oklch(25% 0.142 84.429)",
+          "oklch(35% 0.189 84.429)",
+          "oklch(45% 0.189 84.429)",
+          "oklch(55% 0.189 84.429)",
+          "oklch(65% 0.189 84.429)",
+          "oklch(80% 0.142 84.429)",
+          "oklch(95% 0.085 84.429)"
+        ]
+      },
+      "status-error": {
+        "role": "status",
+        "displayName": "Error",
+        "canonical": "oklch(71% 0.194 13.428)",
+        "tonalRamp": [
+          "oklch(15% 0.087 13.428)",
+          "oklch(25% 0.146 13.428)",
+          "oklch(35% 0.194 13.428)",
+          "oklch(45% 0.194 13.428)",
+          "oklch(55% 0.194 13.428)",
+          "oklch(65% 0.194 13.428)",
+          "oklch(80% 0.146 13.428)",
+          "oklch(95% 0.087 13.428)"
+        ]
+      },
+      "rarity-uncommon": {
+        "role": "card-identity",
+        "displayName": "Rarity Uncommon",
+        "canonical": "#707883",
+        "tonalRamp": [
+          "oklch(15% 0.009 250)",
+          "oklch(25% 0.015 250)",
+          "oklch(35% 0.02 250)",
+          "oklch(45% 0.02 250)",
+          "oklch(55% 0.02 250)",
+          "oklch(65% 0.02 250)",
+          "oklch(80% 0.015 250)",
+          "oklch(95% 0.009 250)"
+        ]
+      },
+      "rarity-rare": {
+        "role": "card-identity",
+        "displayName": "Rarity Rare",
+        "canonical": "#a58e4a",
+        "tonalRamp": [
+          "oklch(15% 0.041 90)",
+          "oklch(25% 0.068 90)",
+          "oklch(35% 0.09 90)",
+          "oklch(45% 0.09 90)",
+          "oklch(55% 0.09 90)",
+          "oklch(65% 0.09 90)",
+          "oklch(80% 0.068 90)",
+          "oklch(95% 0.041 90)"
+        ]
+      },
+      "rarity-mythic": {
+        "role": "card-identity",
+        "displayName": "Rarity Mythic",
+        "canonical": "#bf4427",
+        "tonalRamp": [
+          "oklch(15% 0.077 35)",
+          "oklch(25% 0.128 35)",
+          "oklch(35% 0.17 35)",
+          "oklch(45% 0.17 35)",
+          "oklch(55% 0.17 35)",
+          "oklch(65% 0.17 35)",
+          "oklch(80% 0.128 35)",
+          "oklch(95% 0.077 35)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in PageHeader; one per page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card names on tiles, modal titles, section headings."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "Dashboard stat values and large counts on tiles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text: tables, descriptions, form help."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Badges, metadata, kbd hints, version stamp."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Rule expressions, search syntax, set codes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Toast notifications."
+      },
+      {
+        "name": "overlay",
+        "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
+        "purpose": "Modals and the keyboard shortcuts overlay."
+      },
+      {
+        "name": "card-lift",
+        "value": "drop-shadow(0 10px 15px rgba(0,0,0,0.3))",
+        "purpose": "Floating card-image preview (CSS filter)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Tailwind transition-colors/opacity default for hover states."
+      },
+      {
+        "name": "preview-in",
+        "value": "150ms ease-out (opacity 0 to 1, scale 0.95 to 1)",
+        "purpose": "CardPreview popover entrance."
+      },
+      {
+        "name": "foil-shimmer",
+        "value": "3s ease-in-out infinite",
+        "purpose": "Foil overlay background-position loop on CardImage."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ],
+    "theming": {
+      "framework": "DaisyUI 5.8",
+      "current": "User-selectable, all 35 built-in themes; default 'dark'.",
+      "intent": "Replace with a single owned ShowMyCards theme; dark values are the interim reference."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action on a page or in a modal.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Add to collection</button>",
+      "css": ".ds-btn{font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;font-weight:600;height:2.5rem;padding:0 1rem;border-radius:0.25rem;border:1px solid transparent;cursor:pointer;transition:background-color .15s cubic-bezier(.4,0,.2,1),color .15s;} .ds-btn-primary{background:oklch(58% 0.233 277.117);color:oklch(96% 0.018 272.314);} .ds-btn-primary:hover{background:oklch(52% 0.233 277.117);} .ds-btn-primary:active{transform:scale(.97);} .ds-btn-primary:focus-visible{outline:2px solid oklch(58% 0.233 277.117);outline-offset:2px;}"
+    },
+    {
+      "name": "Small Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Toolbar, navbar and dismiss actions.",
+      "html": "<button class=\"ds-btn-ghost\">Cancel</button>",
+      "css": ".ds-btn-ghost{font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;font-weight:600;height:2rem;padding:0 0.75rem;border-radius:0.25rem;border:1px solid transparent;background:transparent;color:oklch(97.807% 0.029 256.847);cursor:pointer;} .ds-btn-ghost:hover{background:oklch(21.15% 0.012 254.09);} .ds-btn-ghost:focus-visible{outline:2px solid oklch(97.807% 0.029 256.847);outline-offset:2px;} .ds-btn-ghost:active{transform:scale(.97);}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Default field on the page surface.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Card name</span><input class=\"ds-input\" placeholder=\"Lightning Bolt\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:4px;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:oklch(97.807% 0.029 256.847);} .ds-field-label{font-size:0.75rem;font-weight:500;opacity:.7;} .ds-input{height:2.5rem;padding:0 0.75rem;border-radius:0.25rem;border:1px solid oklch(97.807% 0.029 256.847 / .2);background:oklch(25.33% 0.016 252.42);color:inherit;font-size:0.875rem;} .ds-input:hover{border-color:oklch(97.807% 0.029 256.847 / .3);} .ds-input:focus-visible{outline:2px solid oklch(97.807% 0.029 256.847 / .2);outline-offset:2px;}"
+    },
+    {
+      "name": "Badges",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Set codes (outline, uppercase), quantity (primary), availability (success/ghost).",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge-outline\">MH3</span><span class=\"ds-badge ds-badge-primary\">x4</span><span class=\"ds-badge ds-badge-success\">2 free</span><span class=\"ds-badge ds-badge-ghost\">in deck</span></div>",
+      "css": ".ds-badges{display:flex;gap:8px;align-items:center;font-family:Inter,ui-sans-serif,system-ui,sans-serif;} .ds-badge{display:inline-flex;align-items:center;height:1.25rem;padding:0 0.5rem;border-radius:0.5rem;font-size:0.75rem;font-weight:500;border:1px solid transparent;} .ds-badge-outline{border-color:currentColor;color:oklch(97.807% 0.029 256.847);text-transform:uppercase;} .ds-badge-primary{background:oklch(58% 0.233 277.117);color:oklch(96% 0.018 272.314);font-weight:600;} .ds-badge-success{background:oklch(76% 0.177 163.223);color:oklch(37% 0.077 168.94);} .ds-badge-ghost{background:oklch(23.26% 0.014 253.1);border-color:oklch(21.15% 0.012 254.09);color:oklch(97.807% 0.029 256.847);}"
+    },
+    {
+      "name": "Card Tile",
+      "kind": "card",
+      "refersTo": "card-tile",
+      "description": "Signature result tile: card-art-clipped image, title, set badge, quantity.",
+      "html": "<article class=\"ds-tile\"><div class=\"ds-art\"></div><div class=\"ds-tile-body\"><div class=\"ds-tile-head\"><h3 class=\"ds-tile-title\">Lightning Bolt</h3><span class=\"ds-qty\">x4</span></div><p class=\"ds-tile-meta\"><span class=\"ds-set\">M11</span> Common</p></div></article>",
+      "css": ".ds-tile{width:220px;background:oklch(23.26% 0.014 253.1);color:oklch(97.807% 0.029 256.847);border-radius:0.5rem;padding:8px;font-family:Inter,ui-sans-serif,system-ui,sans-serif;border:1px solid oklch(21.15% 0.012 254.09);} .ds-art{aspect-ratio:5/7;border-radius:4.75%/3.5%;background:linear-gradient(160deg,oklch(45% 0.12 30),oklch(30% 0.08 40));} .ds-tile-body{padding:12px 8px 8px;} .ds-tile-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;} .ds-tile-title{margin:0;font-size:1.125rem;font-weight:600;transition:color .15s;} .ds-tile-title:hover{color:oklch(58% 0.233 277.117);} .ds-qty{background:oklch(58% 0.233 277.117);color:oklch(96% 0.018 272.314);border-radius:0.5rem;padding:0 0.6rem;font-weight:600;font-size:0.875rem;} .ds-tile-meta{margin:0;font-size:0.875rem;opacity:.7;display:flex;gap:8px;align-items:center;} .ds-set{border:1px solid currentColor;border-radius:0.5rem;padding:0 0.4rem;font-size:0.625rem;text-transform:uppercase;}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-sidebar",
+      "description": "Drawer menu on base-200 with Lucide icons.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-active\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg>Search</a><a class=\"ds-nav-item\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18M9 21V9\"/></svg>Inventory</a><span class=\"ds-version\">v0.5.0</span></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:16rem;padding:8px;background:oklch(23.26% 0.014 253.1);color:oklch(97.807% 0.029 256.847);font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;} .ds-nav-item{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:0.5rem;color:inherit;text-decoration:none;} .ds-nav-item:hover{background:oklch(97.807% 0.029 256.847 / .1);} .ds-nav-item:focus-visible{outline:2px solid oklch(97.807% 0.029 256.847);outline-offset:-2px;} .ds-active{background:oklch(97.807% 0.029 256.847 / .1);} .ds-version{margin-top:16px;padding:0 12px;font-size:0.75rem;opacity:.4;}"
+    },
+    {
+      "name": "Toast Notification",
+      "kind": "custom",
+      "description": "Top-right alert with the Float shadow.",
+      "html": "<div class=\"ds-toast\" role=\"status\"><span>Added 4 cards to Binder A</span><button class=\"ds-toast-x\" aria-label=\"Dismiss\">&times;</button></div>",
+      "css": ".ds-toast{display:flex;align-items:center;gap:12px;max-width:28rem;padding:12px 16px;border-radius:0.5rem;background:oklch(76% 0.177 163.223);color:oklch(37% 0.077 168.94);font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;box-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1),0 4px 6px -4px rgb(0 0 0 / 0.1);} .ds-toast-x{margin-left:auto;width:2rem;height:2rem;border-radius:999px;border:none;background:transparent;color:inherit;font-size:1.1rem;cursor:pointer;} .ds-toast-x:hover{background:oklch(37% 0.077 168.94 / .15);} .ds-toast-x:focus-visible{outline:2px solid currentColor;}"
+    },
+    {
+      "name": "Modal",
+      "kind": "custom",
+      "refersTo": "modal",
+      "description": "modal-box on base-100 with Overlay shadow and right-aligned actions.",
+      "html": "<div class=\"ds-modal\"><h3 class=\"ds-modal-title\">Move cards</h3><p class=\"ds-modal-body\">Move 3 copies to another storage location.</p><div class=\"ds-modal-actions\"><button class=\"ds-m-ghost\">Cancel</button><button class=\"ds-m-primary\">Move</button></div></div>",
+      "css": ".ds-modal{max-width:28rem;padding:24px;border-radius:0.5rem;background:oklch(25.33% 0.016 252.42);color:oklch(97.807% 0.029 256.847);font-family:Inter,ui-sans-serif,system-ui,sans-serif;box-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1),0 8px 10px -6px rgb(0 0 0 / 0.1);} .ds-modal-title{margin:0 0 16px;font-size:1.125rem;font-weight:700;} .ds-modal-body{margin:0;font-size:0.875rem;opacity:.8;} .ds-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px;} .ds-m-ghost,.ds-m-primary{height:2.5rem;padding:0 1rem;border-radius:0.25rem;border:none;font-weight:600;font-size:0.875rem;cursor:pointer;} .ds-m-ghost{background:transparent;color:inherit;} .ds-m-ghost:hover{background:oklch(21.15% 0.012 254.09);} .ds-m-primary{background:oklch(58% 0.233 277.117);color:oklch(96% 0.018 272.314);} .ds-m-primary:hover{background:oklch(52% 0.233 277.117);} .ds-m-ghost:focus-visible,.ds-m-primary:focus-visible{outline:2px solid oklch(58% 0.233 277.117);outline-offset:2px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Binder Index",
+    "overview": "ShowMyCards is the index card at the front of a well-kept binder. Everything\nis labelled and easy to find, and it is dense enough to scan a whole page of\ninventory at a glance. The chrome is a quiet slate catalogue. Colour comes\nfrom the cards themselves (art, mana symbols, set and rarity marks) and from a\nsmall set of status signals. The interface should feel like a reference tool\nthe collector trusts, never a showcase competing with the cards.\n\nThe app is built on DaisyUI 5 components and Tailwind 4 utilities, with\nalmost no custom CSS. That is deliberate. Semantic DaisyUI roles carry every\ncolour decision, so the system stays consistent and accessible. Custom CSS is\nreserved for things only a card collection needs: card-shaped image corners,\nthe foil shimmer, rarity-coloured set icons, and hover previews of cards.\n\n**Theming is in transition.** Today users can pick any of DaisyUI's 35\nbuilt-in themes, with `dark` as the default. The intent is to replace that\nchoice with a single owned ShowMyCards theme. Until then, the `dark` theme's\nvalues in the frontmatter are the reference tokens, and every surface must\nkeep working through DaisyUI's semantic roles.",
+    "keyCharacteristics": [
+      "Neutral slate chrome, with card art and status as the only strong colour.",
+      "Dense and scannable. Small type (14px body, 12px labels) and tight gaps (4–8px) inside components.",
+      "Depth comes from tonal layers, not shadows.",
+      "Built from DaisyUI primitives, with custom CSS only for card-specific behaviour.",
+      "Keyboard-first, with `kbd` hints and a global shortcuts overlay."
+    ],
+    "rules": [
+      {
+        "name": "The Roles Only Rule",
+        "body": "UI colour always comes from a DaisyUI semantic role (`base-*`, `primary`, `success`…), never from a raw hex value or a Tailwind palette class like `bg-indigo-600`. Rarity tints and the foil gradient are the only fixed colours, because they belong to the cards, not the theme.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cards Bring the Colour Rule",
+        "body": "Chrome stays slate. If a screen feels dull, the answer is a bigger card image or a set icon, not a coloured background.",
+        "section": "colors"
+      },
+      {
+        "name": "The Small Print Is the Product Rule",
+        "body": "Body text is 14px, not 16px. This tool is for scanning inventories, so keep the density. Build hierarchy from weight and opacity, not from bigger sizes.",
+        "section": "typography"
+      },
+      {
+        "name": "The Only Floaters Cast Shadows Rule",
+        "body": "Shadows belong to things that float above the page: modals, toasts, popovers, and card previews. Things resting on the page, such as tiles, stats, and tables, separate by tone and borders (`border-base-300`). *Drift to migrate:* result tiles currently use `shadow-lg` with `shadow-xl` on hover, and `StatsCard` uses `shadow`. Change them to tonal treatments when those components are next touched.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use DaisyUI semantic roles (`bg-base-200`, `text-primary`, `badge-success`) for every UI colour, so the app survives every theme until the owned theme lands.",
+      "**Do** layer surfaces tonally: `base-100` for the page, `base-200` for panels and tiles, `base-300` for the navbar and borders.",
+      "**Do** lower text emphasis with opacity on `base-content` (`/70`, `/60`, `/40`).",
+      "**Do** clip every card image to the card-art radius (4.75% / 3.5%) at a 5:7 aspect ratio.",
+      "**Do** show a `kbd` hint next to actions that have a keyboard shortcut, and register them so they appear in the shortcuts overlay.",
+      "**Do** keep hover-revealed controls visible on focus and on coarse pointers.",
+      "**Do** reach for an existing component (`PageHeader`, `Lozenge`, `Modal`, `EmptyState`, `FormField`, `StatsCard`) before writing new markup."
+    ],
+    "donts": [
+      "**Don't** use raw hex values or Tailwind palette colours (`bg-indigo-600`, `text-slate-400`) for UI chrome. Rarity tints and the foil gradient are the only exceptions.",
+      "**Don't** add new shadows to things that rest on the page. Shadows are for modals, toasts, popovers, and card previews.",
+      "**Don't** raise body text above 14px or pad tiles generously. Density is the point.",
+      "**Don't** colour backgrounds to add interest. The cards bring the colour.",
+      "**Don't** alter, crop, or recolour card art beyond the card-art corner clip and the foil overlay, in line with Scryfall's image guidelines.",
+      "**Don't** ship looping or entrance motion without a `prefers-reduced-motion` fallback. The foil shimmer and preview fade currently lack one.",
+      "**Don't** rely on sound alone to report a result."
+    ]
+  }
+}
