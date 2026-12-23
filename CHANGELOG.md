@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/ShowMyCards/ShowMyCards/compare/v0.5.1...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **backend:** local Scryfall-syntax collection search ([#261](https://github.com/ShowMyCards/ShowMyCards/issues/261)) ([#276](https://github.com/ShowMyCards/ShowMyCards/issues/276)) ([2753f23](https://github.com/ShowMyCards/ShowMyCards/commit/2753f235a1c923cdb545f06aa7432881e47eb68a))
+* **backend:** stack-merging inventory write helpers ([#262](https://github.com/ShowMyCards/ShowMyCards/issues/262)) ([#278](https://github.com/ShowMyCards/ShowMyCards/issues/278)) ([9f0f4aa](https://github.com/ShowMyCards/ShowMyCards/commit/9f0f4aab029923755ce4fd72aad54e8ddaf0c986))
+
 ## [0.5.1](https://github.com/ShowMyCards/ShowMyCards/compare/v0.5.0...v0.5.1) (2026-12-23)
 
 
