@@ -40,6 +40,38 @@ of targets.
    to regenerate the frontend TypeScript types.
 5. Push and open a pull request.
 
+## Design Tooling (Optional)
+
+UI work on the frontend and website uses [Impeccable](https://github.com/pbakaus/impeccable),
+a design skill for AI coding agents. It is optional, and you do not need it
+to contribute.
+
+The tool-independent design context is committed to the repo, so it is
+available whether or not you install Impeccable:
+
+- [PRODUCT.md](PRODUCT.md) covers who the product is for, what it does, and
+  the principles design work must respect.
+- [DESIGN.md](DESIGN.md) describes the design system: colours, typography,
+  layout, components, and the do's and don'ts. `.impeccable/design.json` is
+  the machine-readable version of it. This covers the app in `/frontend`.
+- [website/DESIGN.md](website/DESIGN.md) and `website/.impeccable/design.json`
+  do the same for the marketing site, which shares the app's palette but has
+  its own type scale and layout.
+
+To use Impeccable yourself, install it into your local checkout and turn on
+its design-detector hooks:
+
+```bash
+npx impeccable install
+# then, in your agent session:
+/impeccable hooks on
+```
+
+The install writes to `.claude/` (or your agent's equivalent) and to
+`.impeccable/` (`config.local.json`, `hook.cache.json`, and
+`hook.pending.json`). These files are local to your machine and are
+gitignored. Do not commit them. Run `npx impeccable update` to stay current.
+
 ## Commit Messages
 
 This project uses [Conventional Commits](https://www.conventionalcommits.org/)

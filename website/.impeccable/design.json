@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T00:05:09+00:00",
+  "title": "Design System: ShowMyCards Website",
+  "extensions": {
+    "colorMeta": {
+      "cover-indigo": {
+        "role": "primary",
+        "displayName": "Cover Indigo",
+        "canonical": "#4f46e5",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#6366f1",
+          "#818cf8",
+          "#c7d2fe",
+          "#eef2ff"
+        ]
+      },
+      "cover-indigo-bright": {
+        "role": "primary",
+        "displayName": "Cover Indigo Bright",
+        "canonical": "#6366f1",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#6366f1",
+          "#818cf8",
+          "#c7d2fe",
+          "#eef2ff"
+        ]
+      },
+      "link-indigo": {
+        "role": "primary",
+        "displayName": "Link Indigo",
+        "canonical": "#818cf8",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#6366f1",
+          "#818cf8",
+          "#c7d2fe",
+          "#eef2ff"
+        ]
+      },
+      "link-indigo-hover": {
+        "role": "primary",
+        "displayName": "Link Indigo Hover",
+        "canonical": "#a5b4fc",
+        "tonalRamp": [
+          "#1e1b4b",
+          "#312e81",
+          "#3730a3",
+          "#4338ca",
+          "#6366f1",
+          "#818cf8",
+          "#c7d2fe",
+          "#eef2ff"
+        ]
+      },
+      "night-slate": {
+        "role": "neutral",
+        "displayName": "Night Slate",
+        "canonical": "#020617",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "panel-slate": {
+        "role": "neutral",
+        "displayName": "Panel Slate",
+        "canonical": "#0f172a",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "rule-slate": {
+        "role": "neutral",
+        "displayName": "Rule Slate",
+        "canonical": "#1e293b",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "divider-slate": {
+        "role": "neutral",
+        "displayName": "Divider Slate",
+        "canonical": "#334155",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "heading-white": {
+        "role": "neutral",
+        "displayName": "Heading White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "body-mist": {
+        "role": "neutral",
+        "displayName": "Body Mist",
+        "canonical": "#e2e8f0",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "lead-slate": {
+        "role": "neutral",
+        "displayName": "Lead Slate",
+        "canonical": "#cbd5e1",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "copy-slate": {
+        "role": "neutral",
+        "displayName": "Copy Slate",
+        "canonical": "#94a3b8",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "muted-slate": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "#64748b",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "fine-print-slate": {
+        "role": "neutral",
+        "displayName": "Fine Print Slate",
+        "canonical": "#475569",
+        "tonalRamp": [
+          "#020617",
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Home page hero title only; 2.25rem below 640px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Title of every other page; 1.875rem below 640px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings inside a page: features, install panels."
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Headings in grids and lists: home highlights, docs groups."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Paragraph under a page title, in Lead Slate."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Descriptive copy, in Copy Slate."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Buttons, nav links, tables, footnotes, short grid copy."
+      },
+      "fine-print": {
+        "displayName": "Fine Print",
+        "purpose": "The Fan Content Policy notice only."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Commands, environment variables, inline values."
+      }
+    },
+    "shadows": [
+      {
+        "name": "button-lift",
+        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+        "purpose": "Primary button only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Tailwind transition-colors for link, nav and button hovers. No other motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ],
+    "theming": {
+      "framework": "Tailwind 4 @theme in src/styles/global.css",
+      "current": "Dark only (color-scheme: dark); brand = Tailwind indigo, surface = Tailwind slate.",
+      "relationship": "Same family as the app (root DESIGN.md): slate neutrals, accent on Index Violet's hue."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action on a page, such as Get started.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\">Get started</a>",
+      "css": ".ds-btn-primary{display:inline-block;font-family:ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;line-height:1.25rem;font-weight:600;color:#fff;background:#4f46e5;padding:12px 20px;border-radius:0.5rem;box-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1),0 1px 2px -1px rgb(0 0 0 / 0.1);text-decoration:none;transition:background-color .15s cubic-bezier(.4,0,.2,1);} .ds-btn-primary:hover{background:#6366f1;} .ds-btn-primary:active{background:#4338ca;} .ds-btn-primary:focus-visible{outline:2px solid #4f46e5;outline-offset:2px;}"
+    },
+    {
+      "name": "CTA Link",
+      "kind": "custom",
+      "refersTo": "link-cta",
+      "description": "Secondary action beside the primary button, with a trailing arrow.",
+      "html": "<a class=\"ds-link-cta\" href=\"#\">Documentation <svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-2px\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-link-cta{font-family:ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;line-height:1.25rem;font-weight:600;color:#cbd5e1;text-decoration:none;transition:color .15s cubic-bezier(.4,0,.2,1);} .ds-link-cta:hover{color:#fff;} .ds-link-cta:focus-visible{outline:2px solid #6366f1;outline-offset:2px;border-radius:0.25rem;} .ds-link-cta:active{color:#e2e8f0;}"
+    },
+    {
+      "name": "Inline Link",
+      "kind": "custom",
+      "refersTo": "link-inline",
+      "description": "Link inside running copy; underlined, Link Indigo.",
+      "html": "<p class=\"ds-footnote\">Prefer Docker Compose? See the <a class=\"ds-link-inline\" href=\"#\">docker-compose.yml</a> in the repository.</p>",
+      "css": ".ds-footnote{font-family:ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;line-height:1.25rem;color:#94a3b8;margin:0;} .ds-link-inline{color:#818cf8;text-decoration:underline;transition:color .15s cubic-bezier(.4,0,.2,1);} .ds-link-inline:hover{color:#a5b4fc;} .ds-link-inline:focus-visible{outline:2px solid #6366f1;outline-offset:2px;} .ds-link-inline:active{color:#c7d2fe;}"
+    },
+    {
+      "name": "Navigation Bar",
+      "kind": "nav",
+      "refersTo": "navbar",
+      "description": "Sticky 64px bar with wordmark, page links and the active state.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-wordmark\" href=\"#\">ShowMyCards</a><div class=\"ds-nav-links\"><a class=\"ds-nav-link\" href=\"#\">Home</a><a class=\"ds-nav-link ds-nav-link-active\" href=\"#\" aria-current=\"page\">Features</a><a class=\"ds-nav-link\" href=\"#\">Download</a><a class=\"ds-nav-link\" href=\"#\">Docs</a></div></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:32px;height:4rem;padding:0 32px;background:rgb(2 6 23 / 0.8);backdrop-filter:blur(4px);border-bottom:1px solid #1e293b;font-family:ui-sans-serif,system-ui,sans-serif;} .ds-wordmark{font-size:1.125rem;font-weight:700;color:#fff;text-decoration:none;} .ds-nav-links{display:flex;gap:4px;} .ds-nav-link{padding:8px 12px;border-radius:0.375rem;font-size:0.875rem;line-height:1.25rem;font-weight:500;color:#94a3b8;text-decoration:none;transition:background-color .15s,color .15s;} .ds-nav-link:hover{background:rgb(30 41 59 / 0.5);color:#fff;} .ds-nav-link:focus-visible{outline:2px solid #6366f1;outline-offset:2px;} .ds-nav-link:active{background:#1e293b;} .ds-nav-link-active{background:#1e293b;color:#fff;}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Signature bordered panel holding one install step.",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\">Docker (recommended)</h2><p class=\"ds-panel-copy\">The quickest way to get started. Runs both the backend and frontend in a single container.</p></section>",
+      "css": ".ds-panel{font-family:ui-sans-serif,system-ui,sans-serif;background:#0f172a;border:1px solid #1e293b;border-radius:0.75rem;padding:32px;max-width:42rem;} .ds-panel-title{margin:0;font-size:1.25rem;line-height:1.75rem;font-weight:600;color:#fff;} .ds-panel-copy{margin:16px 0 0;font-size:1rem;line-height:1.5rem;color:#94a3b8;}"
+    },
+    {
+      "name": "Code Block",
+      "kind": "custom",
+      "refersTo": "code-block",
+      "description": "Copy-paste-ready command, inset to Night Slate.",
+      "html": "<pre class=\"ds-code\"><code>docker run -d \\\n  --name showmycards \\\n  -p 3000:3000 \\\n  -p 3001:3001 \\\n  ghcr.io/showmycards/showmycards:latest</code></pre>",
+      "css": ".ds-code{margin:0;background:#020617;color:#cbd5e1;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:0.875rem;line-height:1.25rem;padding:16px;border-radius:0.5rem;overflow-x:auto;}"
+    },
+    {
+      "name": "Config Table",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Environment-variable table with monospace Link Indigo names.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Variable</th><th>Service</th><th>Description</th></tr></thead><tbody><tr><td class=\"ds-var\">PORT</td><td>Both</td><td>Port each service listens on.</td></tr><tr><td class=\"ds-var\">ORIGIN</td><td>Frontend</td><td>The frontend's own origin.</td></tr></tbody></table>",
+      "css": ".ds-table{width:100%;border-collapse:collapse;text-align:left;font-family:ui-sans-serif,system-ui,sans-serif;font-size:0.875rem;line-height:1.25rem;color:#cbd5e1;} .ds-table thead{border-bottom:1px solid #334155;color:#94a3b8;} .ds-table th{padding:0 24px 12px 0;font-weight:500;} .ds-table td{padding:12px 24px 12px 0;} .ds-table tbody tr+tr{border-top:1px solid #1e293b;} .ds-var{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:#818cf8;}"
+    },
+    {
+      "name": "Feature Item",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Heading and short copy in the home page highlights grid.",
+      "html": "<div class=\"ds-feature\"><h3 class=\"ds-feature-title\">Self-hosted</h3><p class=\"ds-feature-copy\">Run it on your own machine or server. Your data stays with you.</p></div>",
+      "css": ".ds-feature{font-family:ui-sans-serif,system-ui,sans-serif;max-width:20rem;} .ds-feature-title{margin:0;font-size:1.125rem;line-height:1.75rem;font-weight:600;color:#fff;} .ds-feature-copy{margin:8px 0 0;font-size:0.875rem;line-height:1.5rem;color:#94a3b8;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Binder Cover",
+    "overview": "The website is the cover of the binder that the app indexes. It is made from\nthe same materials as the app (cool slate and one indigo accent), so a\nvisitor who installs ShowMyCards recognises it at once. On the cover those\nmaterials get more room: bigger type, wide margins, and one idea per\nsection. Its job is to tell a collector what ShowMyCards does and get it\nrunning on their hardware. It frames the app and never competes with it.\n\nThe site is a small static Astro build styled entirely with Tailwind 4\nutilities. Two custom scales live in `src/styles/global.css`: `brand`\n(Tailwind's indigo) and `surface` (Tailwind's slate). It is dark only\n(`color-scheme: dark`). The look is plain and credible, like a well-kept\nopen-source project page. It rejects generic SaaS templates (gradient\nheroes, glassy cards, stock icon grids), fantasy and parchment Magic\nstyling, neon or gamer glow, and anything that could be mistaken for\nofficial Wizards of the Coast branding.\n\n**Known gaps:** `public/favicon.svg` is still Astro's default logo, there is\nno ShowMyCards mark (the wordmark is bold white text), and the site shows no\nimagery of the app yet.",
+    "keyCharacteristics": [
+      "Same family as the app: slate neutrals and an indigo accent on the same hue (Index Violet).",
+      "Dark only, on the deepest slate (Night Slate).",
+      "Generous space: 96px sections and a 42rem reading column.",
+      "Flat. Panels separate by border and tone, not shadow.",
+      "Install-first. Real commands and real configuration carry the pitch."
+    ],
+    "rules": [
+      {
+        "name": "The Same Binder Rule",
+        "body": "The site shares the app's materials: slate neutrals and an indigo accent on the app's primary hue. Never introduce a second accent hue, and never move the accent off indigo without changing the app's primary too.",
+        "section": "colors"
+      },
+      {
+        "name": "The Legible Small Print Rule",
+        "body": "Text that must be read, including the Fan Content Policy notice, meets WCAG 2.2 AA contrast. Copy Slate (7.87:1) is the dimmest colour for text. *Drift to fix:* Muted Slate and Fine Print Slate text currently fail AA. Move them to Copy Slate when those components are next touched.",
+        "section": "colors"
+      },
+      {
+        "name": "The Room to Breathe Rule",
+        "body": "This is the cover, not the index. Body copy is 16px with an 18px lead, and hierarchy comes from size steps and tracking. The app's 14px density belongs inside the app.",
+        "section": "typography"
+      },
+      {
+        "name": "The Bordered, Not Lifted Rule",
+        "body": "Panels, tables, and the footer separate with a 1px Rule Slate border and a tone step. Never with a shadow, glow, or gradient.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use the `brand` and `surface` scales from `src/styles/global.css` for every colour, and keep them on the app's slate and indigo.",
+      "**Do** give each page one primary button (Cover Indigo) and make any secondary action a CTA link with an arrow.",
+      "**Do** keep page content in the 42rem reading column, inside the 80rem container.",
+      "**Do** separate surfaces with a 1px Rule Slate border and a tone step.",
+      "**Do** show real commands, real configuration, and real defaults. The install path is the strongest pitch.",
+      "**Do** keep the Fan Content Policy notice in the footer of every page."
+    ],
+    "donts": [
+      "**Don't** use generic SaaS template styling: gradient heroes, glassy or frosted cards, stock icon grids, or \"free trial\" language.",
+      "**Don't** use fantasy or parchment Magic styling: ornate frames, parchment textures, or faux-medieval type.",
+      "**Don't** add neon glows, gaming-style RGB gradients, or aggressive motion. Motion stays at colour transitions of about 150ms.",
+      "**Don't** use anything that could be mistaken for official Wizards of the Coast branding: their logos, mana-symbol artwork as decoration, or card frames.",
+      "**Don't** add shadows to panels, tables, or sections. Button Lift on the primary button is the only shadow.",
+      "**Don't** set readable text dimmer than Copy Slate (#94a3b8) on Night Slate or Panel Slate.",
+      "**Don't** shrink body copy to the app's 14px. The cover gets room to breathe."
+    ]
+  }
+}
