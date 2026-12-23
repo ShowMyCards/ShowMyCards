@@ -70,6 +70,34 @@ func Check(items []models.DeckItem, cards map[string]scryfall.Card) []Result {
 	return results
 }
 
+// CardFormat is one supported format in which a card is playable (legal or
+// restricted).
+type CardFormat struct {
+	Format     string
+	Name       string
+	Restricted bool
+}
+
+// ForCard returns the supported paper formats in which c is playable (legal or
+// restricted), in display order. It returns nil for deck extras (tokens,
+// emblems, art cards, ...; see models.IsDeckExtra), where format legality does
+// not apply, and a non-nil empty slice for real cards not legal in any format.
+func ForCard(c scryfall.Card) []CardFormat {
+	if models.IsDeckExtra(c) {
+		return nil
+	}
+	playable := make([]CardFormat, 0, len(formats))
+	for _, f := range formats {
+		switch f.legality(c.Legalities) {
+		case scryfall.LegalityLegal:
+			playable = append(playable, CardFormat{Format: f.key, Name: f.name})
+		case scryfall.LegalityRestricted:
+			playable = append(playable, CardFormat{Format: f.key, Name: f.name, Restricted: true})
+		}
+	}
+	return playable
+}
+
 // CheckWithResolver evaluates the deck like Check, but calls resolve (which
 // must be non-nil) at most once with the sorted, distinct Oracle IDs that
 // appear in any failing reason. This lets callers supply cheap Oracle-level

@@ -19,6 +19,32 @@
 export interface BannerHandler {}
 
 //////////
+// source: collection_search.go
+
+/**
+ * CollectionSearchResponse lists every owned printing that matches a
+ * collection search, each once, with all of its inventory rows. There is no
+ * paging: a personal collection is small enough to return in one response.
+ * tygo:export
+ */
+export interface CollectionSearchResponse {
+	data: InventoryCard[];
+	total_cards: number /* int */;
+}
+/**
+ * QueryErrorResponse explains why a search can't run: invalid syntax, an
+ * unknown or unsupported keyword, or (in All cards) a collection-only keyword.
+ * Code is one of "syntax", "unsupported", "unknown_keyword", "invalid_value"
+ * or "collection_only".
+ * tygo:export
+ */
+export interface QueryErrorResponse {
+	error: string;
+	code: string;
+	keyword?: string;
+}
+
+//////////
 // source: constants.go
 
 /**
@@ -44,6 +70,14 @@ export const MaxBatchItems = 500;
  * DefaultJobRetentionDays is the default number of days to retain completed jobs
  */
 export const DefaultJobRetentionDays = 30;
+/**
+ * Legality constants
+ */
+/**
+ * LegalityFormatCount is the number of supported paper formats checked by
+ * backend/legality. Keep in sync with backend/legality/formats.go.
+ */
+export const LegalityFormatCount = 9;
 
 //////////
 // source: dashboard.go
@@ -565,12 +599,17 @@ export interface UpdateInventoryRequest {
  * Owned is total owned, Decked is copies locked by demand-zone deck items
  * (owned − free), and Free is copies not committed to any deck. Finish is not yet
  * part of this calculation (an M1 limitation, see the allocation service).
+ * Printings maps each owned printing (scryfall_id) to how many of its copies
+ * can go into another deck without leaving any deck short (see
+ * services.AvailabilityMap.PrintingFree). Each value is an "up to" figure, so
+ * the values of one card can add up to more than Free.
  * tygo:export
  */
 export interface DeckAvailability {
 	owned: number /* int */;
 	decked: number /* int */;
 	free: number /* int */;
+	printings?: { [key: string]: number /* int */ };
 }
 /**
  * InventoryCard is an inventory card result enriched with its deck-availability
@@ -903,9 +942,10 @@ export interface SchedulerHandler {}
 export interface SearchHandler {}
 /**
  * SearchResponse wraps search results with pagination metadata. Each result
- * carries its inventory data and per-Oracle deck availability. Warnings holds
- * Scryfall's non-fatal notes about the query (e.g. an invalid clause it
- * ignored) and is always present, possibly empty.
+ * carries its inventory data and deck availability: per card, plus the free
+ * copies of each owned printing (`deck.printings`) for the per-printing badge.
+ * Warnings holds Scryfall's non-fatal notes about the query (e.g. an invalid
+ * clause it ignored) and is always present, possibly empty.
  * tygo:export
  */
 export interface SearchResponse {
@@ -928,6 +968,15 @@ export interface CardPrices {
 	tix?: string;
 }
 /**
+ * CardLegality is one format in which a card is playable (legal or restricted).
+ * tygo:export
+ */
+export interface CardLegality {
+	format: string; // Scryfall legalities key
+	name: string;
+	restricted?: boolean;
+}
+/**
  * CardResult represents a card in search results
  * tygo:export
  */
@@ -936,6 +985,17 @@ export interface CardResult {
 	oracle_id: string;
 	name: string;
 	printed_name?: string;
+	/**
+	 * OracleText is the English Oracle text. Multi-face cards join their faces'
+	 * text with a "\n//\n" line, in face order.
+	 */
+	oracle_text?: string;
+	/**
+	 * PrintedText is the text as printed on a non-English card, in its
+	 * language, joined across faces like OracleText. Empty for English cards
+	 * and when Scryfall has no localized text.
+	 */
+	printed_text?: string;
 	set_code?: string;
 	set_name?: string;
 	collector_number?: string;
@@ -947,6 +1007,13 @@ export interface CardResult {
 	promo_types?: string[];
 	edhrec_rank?: number /* int */;
 	prices: CardPrices;
+	/**
+	 * Legalities lists the supported paper formats in which the card is
+	 * playable (legal or restricted), in display order. Nil for deck extras
+	 * (tokens, emblems, art cards, ...) where format legality does not apply;
+	 * an empty slice for real cards not legal in any format.
+	 */
+	legalities: CardLegality[] | null;
 }
 /**
  * CardInventoryData represents inventory information for a card

@@ -1,8 +1,12 @@
 package api
 
 import (
+	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
+	"backend/legality"
 	"backend/models"
 
 	scryfall "github.com/BlueMonday/go-scryfall"
@@ -126,6 +130,120 @@ func TestBuildCardResult_PrintedName(t *testing.T) {
 	}
 }
 
+func TestBuildCardResult_OracleText(t *testing.T) {
+	front, back := "Flying", "Draw a card."
+	tests := []struct {
+		name string
+		card scryfall.Card
+		want string
+	}{
+		{
+			name: "single face",
+			card: scryfall.Card{OracleText: "Lightning Bolt deals 3 damage to any target."},
+			want: "Lightning Bolt deals 3 damage to any target.",
+		},
+		{
+			name: "multi-face cards join their faces in order",
+			card: scryfall.Card{CardFaces: []scryfall.CardFace{
+				{Name: "Front", OracleText: &front},
+				{Name: "Back", OracleText: &back},
+			}},
+			want: "Flying\n//\nDraw a card.",
+		},
+		{
+			name: "faces without text are skipped",
+			card: scryfall.Card{CardFaces: []scryfall.CardFace{
+				{Name: "Front", OracleText: &front},
+				{Name: "Back"},
+			}},
+			want: "Flying",
+		},
+		{
+			name: "vanilla card has no text",
+			card: scryfall.Card{},
+			want: "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := BuildCardResult(tt.card).OracleText; got != tt.want {
+				t.Errorf("OracleText: expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+func TestBuildCardResult_LocalizedText(t *testing.T) {
+	name, text := "Ninja der späten Stunden", "Ninjutsu {1}{U}"
+	frontName, backName := "Amethystdrache", "Explosiver Kristall"
+	frontText, backText := "Fliegend, Eile", "Explosiver Kristall fügt 4 Schadenspunkte zu."
+
+	t.Run("single face", func(t *testing.T) {
+		result := BuildCardResult(scryfall.Card{Lang: "de", PrintedName: &name, PrintedText: &text})
+		if result.PrintedName == nil || *result.PrintedName != name {
+			t.Errorf("PrintedName: expected %q, got %v", name, result.PrintedName)
+		}
+		if result.PrintedText != text {
+			t.Errorf("PrintedText: expected %q, got %q", text, result.PrintedText)
+		}
+	})
+
+	t.Run("multi-face cards join their faces", func(t *testing.T) {
+		result := BuildCardResult(scryfall.Card{Lang: "de", CardFaces: []scryfall.CardFace{
+			{PrintedName: &frontName, PrintedText: &frontText},
+			{PrintedName: &backName, PrintedText: &backText},
+		}})
+		wantName := "Amethystdrache // Explosiver Kristall"
+		if result.PrintedName == nil || *result.PrintedName != wantName {
+			t.Errorf("PrintedName: expected %q, got %v", wantName, result.PrintedName)
+		}
+		wantText := frontText + "\n//\n" + backText
+		if result.PrintedText != wantText {
+			t.Errorf("PrintedText: expected %q, got %q", wantText, result.PrintedText)
+		}
+	})
+
+	t.Run("untranslated faces fall back to English instead of being dropped", func(t *testing.T) {
+		backOracle := "Return target creature card from your graveyard to your hand."
+		result := BuildCardResult(scryfall.Card{Lang: "de", CardFaces: []scryfall.CardFace{
+			{Name: "Cheerful Osteomancer", PrintedName: &frontName, PrintedText: &frontText},
+			{Name: "Raise Dead", OracleText: &backOracle},
+		}})
+		wantName := "Amethystdrache // Raise Dead"
+		if result.PrintedName == nil || *result.PrintedName != wantName {
+			t.Errorf("PrintedName: expected %q, got %v", wantName, result.PrintedName)
+		}
+		wantText := frontText + "\n//\n" + backOracle
+		if result.PrintedText != wantText {
+			t.Errorf("PrintedText: expected %q, got %q", wantText, result.PrintedText)
+		}
+	})
+
+	t.Run("English multi-face cards have no localized fields", func(t *testing.T) {
+		oracle := "Flying"
+		result := BuildCardResult(scryfall.Card{Lang: "en", CardFaces: []scryfall.CardFace{
+			{Name: "Front", OracleText: &oracle},
+			{Name: "Back", OracleText: &oracle},
+		}})
+		if result.PrintedName != nil {
+			t.Errorf("PrintedName: expected nil, got %q", *result.PrintedName)
+		}
+		if result.PrintedText != "" {
+			t.Errorf("PrintedText: expected empty, got %q", result.PrintedText)
+		}
+	})
+
+	t.Run("English cards have no localized fields", func(t *testing.T) {
+		result := BuildCardResult(scryfall.Card{Lang: "en", OracleText: "Flying"})
+		if result.PrintedName != nil {
+			t.Errorf("PrintedName: expected nil, got %q", *result.PrintedName)
+		}
+		if result.PrintedText != "" {
+			t.Errorf("PrintedText: expected empty, got %q", result.PrintedText)
+		}
+	})
+}
+
 func TestBuildCardResult_EmptyCard(t *testing.T) {
 	result := BuildCardResult(scryfall.Card{})
 
@@ -134,6 +252,84 @@ func TestBuildCardResult_EmptyCard(t *testing.T) {
 	}
 	if result.Name != "" {
 		t.Errorf("expected empty Name, got %q", result.Name)
+	}
+}
+
+func TestBuildCardResult_Legalities(t *testing.T) {
+	t.Run("includes playable formats and omits restricted when false in JSON", func(t *testing.T) {
+		result := BuildCardResult(scryfall.Card{
+			ID:       "sol-ring",
+			Name:     "Sol Ring",
+			TypeLine: "Artifact",
+			Legalities: scryfall.Legalities{
+				Legacy:      scryfall.LegalityBanned,
+				Vintage:     scryfall.LegalityRestricted,
+				Commander:   scryfall.LegalityLegal,
+				Oathbreaker: scryfall.LegalityBanned,
+			},
+		})
+
+		want := []CardLegality{
+			{Format: "vintage", Name: "Vintage", Restricted: true},
+			{Format: "commander", Name: "Commander"},
+		}
+		if !slices.Equal(result.Legalities, want) {
+			t.Fatalf("Legalities: got %+v, want %+v", result.Legalities, want)
+		}
+
+		raw, err := json.Marshal(result)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		wantJSON := `"legalities":[{"format":"vintage","name":"Vintage","restricted":true},{"format":"commander","name":"Commander"}]`
+		if !strings.Contains(string(raw), wantJSON) {
+			t.Errorf("JSON = %s, want substring %s", raw, wantJSON)
+		}
+	})
+
+	t.Run("serializes real cards not legal anywhere as an empty JSON array", func(t *testing.T) {
+		result := BuildCardResult(scryfall.Card{
+			ID:       "un-card",
+			Name:     "Acorn Card",
+			TypeLine: "Creature — Squirrel",
+		})
+		if result.Legalities == nil || len(result.Legalities) != 0 {
+			t.Fatalf("Legalities: got %#v, want non-nil empty slice", result.Legalities)
+		}
+
+		raw, err := json.Marshal(result)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if !strings.Contains(string(raw), `"legalities":[]`) {
+			t.Errorf("JSON = %s, want substring %q", raw, `"legalities":[]`)
+		}
+	})
+
+	t.Run("serializes deck extras as JSON null", func(t *testing.T) {
+		result := BuildCardResult(scryfall.Card{
+			ID:       "token-1",
+			Name:     "Goblin",
+			Layout:   scryfall.LayoutToken,
+			TypeLine: "Token Creature — Goblin",
+		})
+		if result.Legalities != nil {
+			t.Fatalf("Legalities: got %#v, want nil", result.Legalities)
+		}
+
+		raw, err := json.Marshal(result)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if !strings.Contains(string(raw), `"legalities":null`) {
+			t.Errorf("JSON = %s, want substring %q", raw, `"legalities":null`)
+		}
+	})
+}
+
+func TestLegalityFormatCountMatchesPackage(t *testing.T) {
+	if got, want := LegalityFormatCount, len(legality.Check(nil, nil)); got != want {
+		t.Errorf("LegalityFormatCount = %d, want %d (update api/constants.go and run make types)", got, want)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,77 +15,7 @@ import (
 	"backend/services"
 
 	goscryfall "github.com/BlueMonday/go-scryfall"
-	"github.com/gofiber/fiber/v3"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
-
-const testBrimazOracle = "oracle-brimaz"
-
-type printingsCardFixture struct {
-	id, oracle, rawJSON string
-}
-
-var (
-	fixtureBrimazEN = printingsCardFixture{
-		id:     "f54eb705-6326-4bac-bf0e-68d42db7a270",
-		oracle: testBrimazOracle,
-		rawJSON: `{
-			"id": "f54eb705-6326-4bac-bf0e-68d42db7a270",
-			"oracle_id": "oracle-brimaz",
-			"name": "Brimaz, King of Oreskos",
-			"set": "bng",
-			"set_name": "Born of the Gods",
-			"collector_number": "5",
-			"lang": "en",
-			"released_at": "2014-02-07",
-			"finishes": ["nonfoil", "foil"],
-			"prices": {"usd": "12.50", "eur": "9.00"}
-		}`,
-	}
-	fixtureBrimazJA = printingsCardFixture{
-		id:     "ce852c3d-ca93-47c6-88f1-08ed437fba35",
-		oracle: testBrimazOracle,
-		rawJSON: `{
-			"id": "ce852c3d-ca93-47c6-88f1-08ed437fba35",
-			"oracle_id": "oracle-brimaz",
-			"name": "Brimaz, King of Oreskos",
-			"printed_name": "オレスコスの王、ブリマーズ",
-			"set": "bng",
-			"set_name": "Born of the Gods",
-			"collector_number": "5",
-			"lang": "ja",
-			"released_at": "2014-02-07",
-			"finishes": ["nonfoil", "foil"],
-			"prices": {}
-		}`,
-	}
-	fixtureBrimazPromoEN = printingsCardFixture{
-		id:     "brimaz-promo-en",
-		oracle: testBrimazOracle,
-		rawJSON: `{
-			"id": "brimaz-promo-en",
-			"oracle_id": "oracle-brimaz",
-			"name": "Brimaz, King of Oreskos",
-			"set": "sld",
-			"set_name": "Secret Lair Drop",
-			"collector_number": "100",
-			"lang": "en",
-			"released_at": "2023-05-01",
-			"finishes": ["foil"],
-			"prices": {"usd_foil": "15.00"}
-		}`,
-	}
-)
-
-func unmarshalFixtureCard(t *testing.T, f printingsCardFixture) goscryfall.Card {
-	t.Helper()
-	var card goscryfall.Card
-	if err := json.Unmarshal([]byte(f.rawJSON), &card); err != nil {
-		t.Fatalf("failed to unmarshal card fixture %s: %v", f.id, err)
-	}
-	return card
-}
 
 type printingsCardSource struct {
 	searchCards  []goscryfall.Card
@@ -128,83 +59,19 @@ func (p *printingsCardSource) FuzzyName(context.Context, string) (string, error)
 	return "", errors.New("not implemented")
 }
 
-type printingsTestSetup struct {
-	app  *fiber.App
-	db   *gorm.DB
-	boxA models.StorageLocation
-}
-
-// newCardTestDB opens an in-memory SQLite database with the tables the search
-// handlers touch, including the generated card columns.
-func newCardTestDB(t *testing.T) *gorm.DB {
+func setupPrintingsTest(t *testing.T, source cardSource) (*collectionSearchSetup, *services.SettingsService) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
+	s := setupCollectionSearch(t)
+	if err := s.db.AutoMigrate(&models.Setting{}); err != nil {
+		t.Fatalf("failed to migrate settings: %v", err)
 	}
-	if err := db.AutoMigrate(
-		&models.StorageLocation{},
-		&models.Inventory{},
-		&models.Deck{},
-		&models.DeckItem{},
-		&models.Card{},
-		&models.Setting{},
-	); err != nil {
-		t.Fatalf("failed to migrate test database: %v", err)
-	}
-	addPrintLookupColumns(t, db)
-	return db
+	settingsSvc := services.NewSettingsService(s.db)
+	handler := NewSearchHandler(source, s.db, settingsSvc)
+	s.app.Get("/api/cards/printings/:oracle_id", handler.Printings)
+	return s, settingsSvc
 }
 
-func setupPrintingsTest(t *testing.T, source cardSource) (*printingsTestSetup, *services.SettingsService) {
-	t.Helper()
-	db := newCardTestDB(t)
-
-	boxA := models.StorageLocation{Name: "Box A", StorageType: models.Box}
-	if err := db.Create(&boxA).Error; err != nil {
-		t.Fatalf("failed to create storage location: %v", err)
-	}
-
-	app := fiber.New()
-	settingsSvc := services.NewSettingsService(db)
-	handler := NewSearchHandler(source, db, settingsSvc)
-	app.Get("/api/cards/printings/:oracle_id", handler.Printings)
-
-	return &printingsTestSetup{app: app, db: db, boxA: boxA}, settingsSvc
-}
-
-func (s *printingsTestSetup) addCard(t *testing.T, f printingsCardFixture) {
-	t.Helper()
-	if err := s.db.Create(&models.Card{
-		ScryfallID: f.id,
-		OracleID:   f.oracle,
-		RawJSON:    f.rawJSON,
-	}).Error; err != nil {
-		t.Fatalf("failed to seed card %s: %v", f.id, err)
-	}
-}
-
-func (s *printingsTestSetup) addRow(t *testing.T, f printingsCardFixture, treatment string, qty int, location *uint) {
-	t.Helper()
-	row := models.Inventory{
-		ScryfallID:        f.id,
-		OracleID:          f.oracle,
-		Treatment:         treatment,
-		Quantity:          qty,
-		StorageLocationID: location,
-	}
-	if err := s.db.Create(&row).Error; err != nil {
-		t.Fatalf("failed to create inventory row: %v", err)
-	}
-	if qty == 0 {
-		// Quantity has gorm:"default:1", so GORM replaces zero values on Create.
-		if err := s.db.Model(&row).Update("quantity", 0).Error; err != nil {
-			t.Fatalf("failed to set zero quantity on inventory row: %v", err)
-		}
-	}
-}
-
-func getPrintings(t *testing.T, s *printingsTestSetup, target string) (int, []InventoryCard) {
+func getPrintings(t *testing.T, s *collectionSearchSetup, target string) (int, []InventoryCard) {
 	t.Helper()
 	resp, err := s.app.Test(httptest.NewRequest(http.MethodGet, target, nil))
 	if err != nil {
@@ -221,30 +88,34 @@ func getPrintings(t *testing.T, s *printingsTestSetup, target string) (int, []In
 }
 
 func TestPrintings_IncludesCrossLanguageOwnedPrintingsAndDeduplicates(t *testing.T) {
-	brimazEN := unmarshalFixtureCard(t, fixtureBrimazEN)
-	brimazPromoEN := unmarshalFixtureCard(t, fixtureBrimazPromoEN)
+	boltEN := scryfallFixture(t, fixtureBolt)
+	boltExtraEN := boltEN
+	boltExtraEN.ID = "bolt-lea-en"
+	boltExtraEN.Set = "lea"
+	boltExtraEN.SetName = "Limited Edition Alpha"
+	boltExtraEN.CollectorNumber = "161"
 
 	source := &printingsCardSource{
-		searchCards: []goscryfall.Card{brimazEN, brimazPromoEN},
+		searchCards: []goscryfall.Card{boltEN, boltExtraEN},
 	}
 	s, _ := setupPrintingsTest(t, source)
-	s.addCard(t, fixtureBrimazEN)
-	s.addCard(t, fixtureBrimazJA)
-	s.addRow(t, fixtureBrimazEN, "nonfoil", 2, &s.boxA.ID)
-	s.addRow(t, fixtureBrimazJA, "nonfoil", 1, nil)
+	s.addCard(t, fixtureBolt)
+	s.addCard(t, fixtureBoltDE)
+	s.addRow(t, fixtureBolt, "nonfoil", 2, &s.boxA.ID)
+	s.addRow(t, fixtureBoltDE, "nonfoil", 1, nil)
 
-	deck := models.Deck{Name: "Mono White"}
+	deck := models.Deck{Name: "Burn"}
 	if err := s.db.Create(&deck).Error; err != nil {
 		t.Fatalf("failed to create deck: %v", err)
 	}
-	addDeckItemDemand(t, s.db, deck.ID, testBrimazOracle, 1)
+	addDeckItemDemand(t, s.db, deck.ID, fixtureBolt.oracle, 1)
 
-	status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle+"?lang=en")
+	status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle+"?lang=en")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	if source.lastQuery != "oracleid:"+testBrimazOracle+" game:paper l:en" {
-		t.Errorf("query = %q, want %q", source.lastQuery, "oracleid:"+testBrimazOracle+" game:paper l:en")
+	if source.lastQuery != "oracleid:"+fixtureBolt.oracle+" game:paper l:en" {
+		t.Errorf("query = %q, want %q", source.lastQuery, "oracleid:"+fixtureBolt.oracle+" game:paper l:en")
 	}
 	if source.lastOpts.UniqueMode != goscryfall.UniqueModePrints {
 		t.Errorf("UniqueMode = %q, want %q", source.lastOpts.UniqueMode, goscryfall.UniqueModePrints)
@@ -254,107 +125,112 @@ func TestPrintings_IncludesCrossLanguageOwnedPrintingsAndDeduplicates(t *testing
 	for _, c := range cards {
 		gotIDs = append(gotIDs, c.ID)
 	}
-	// Both bng/5 printings share released_at 2014-02-07, set bng, cn 5; lang "en" < "ja".
-	wantIDs := []string{fixtureBrimazEN.id, fixtureBrimazJA.id, fixtureBrimazPromoEN.id}
+	// Both bolt_m11 and bolt_m11_de have released_at 2010-07-16, set m11, cn 149; lang "de" < "en".
+	wantIDs := []string{fixtureBoltDE.id, fixtureBolt.id, boltExtraEN.ID}
 	if !slices.Equal(gotIDs, wantIDs) {
 		t.Fatalf("ids = %v, want %v", gotIDs, wantIDs)
 	}
 
-	jaCard := cards[1]
-	if jaCard.Prices.USD != "12.50" {
-		t.Errorf("expected English price backfill on Japanese printing, got %+v", jaCard.Prices)
+	deCard := cards[0]
+	if deCard.Prices.USD == "" {
+		t.Errorf("expected English price backfill on German printing, got empty prices: %+v", deCard.Prices)
 	}
-	if len(jaCard.Inventory.ThisPrinting) != 1 || len(jaCard.Inventory.OtherPrintings) != 1 || jaCard.Inventory.TotalQuantity != 3 {
-		t.Errorf("unexpected Japanese printing inventory = %+v", jaCard.Inventory)
+	if len(deCard.Inventory.ThisPrinting) != 1 || len(deCard.Inventory.OtherPrintings) != 1 || deCard.Inventory.TotalQuantity != 3 {
+		t.Errorf("unexpected German printing inventory = %+v", deCard.Inventory)
 	}
-	if jaCard.Deck.Owned != 3 || jaCard.Deck.Decked != 1 || jaCard.Deck.Free != 2 {
-		t.Errorf("unexpected Japanese printing deck = %+v", jaCard.Deck)
+	wantPrintings := map[string]int{fixtureBolt.id: 2, fixtureBoltDE.id: 1}
+	if deCard.Deck.Owned != 3 || deCard.Deck.Decked != 1 || deCard.Deck.Free != 2 || !maps.Equal(deCard.Deck.Printings, wantPrintings) {
+		t.Errorf("unexpected German printing deck = %+v", deCard.Deck)
 	}
 }
 
-func TestPrintings_JapaneseViewIncludesOwnedEnglishPrinting(t *testing.T) {
-	brimazJA := unmarshalFixtureCard(t, fixtureBrimazJA)
+func TestPrintings_GermanViewIncludesOwnedEnglishPrinting(t *testing.T) {
+	boltDE := scryfallFixture(t, fixtureBoltDE)
 	source := &printingsCardSource{
-		searchCards: []goscryfall.Card{brimazJA},
+		searchCards: []goscryfall.Card{boltDE},
 	}
 	s, _ := setupPrintingsTest(t, source)
-	s.addCard(t, fixtureBrimazEN)
-	s.addCard(t, fixtureBrimazJA)
-	s.addRow(t, fixtureBrimazEN, "nonfoil", 1, &s.boxA.ID)
-	s.addRow(t, fixtureBrimazJA, "nonfoil", 1, nil)
+	s.addCard(t, fixtureBolt)
+	s.addCard(t, fixtureBoltDE)
+	s.addRow(t, fixtureBolt, "nonfoil", 1, &s.boxA.ID)
+	s.addRow(t, fixtureBoltDE, "nonfoil", 1, nil)
 
-	status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle+"?lang=ja")
+	status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle+"?lang=de")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	if source.lastQuery != "oracleid:"+testBrimazOracle+" game:paper l:ja" {
-		t.Errorf("query = %q, want %q", source.lastQuery, "oracleid:"+testBrimazOracle+" game:paper l:ja")
+	if source.lastQuery != "oracleid:"+fixtureBolt.oracle+" game:paper l:de" {
+		t.Errorf("query = %q, want %q", source.lastQuery, "oracleid:"+fixtureBolt.oracle+" game:paper l:de")
 	}
 
 	var gotIDs []string
 	for _, c := range cards {
 		gotIDs = append(gotIDs, c.ID)
 	}
-	wantIDs := []string{fixtureBrimazEN.id, fixtureBrimazJA.id}
+	wantIDs := []string{fixtureBoltDE.id, fixtureBolt.id}
 	if !slices.Equal(gotIDs, wantIDs) {
 		t.Fatalf("ids = %v, want %v", gotIDs, wantIDs)
 	}
 }
 
 func TestPrintings_IgnoresZeroQuantityInventoryRows(t *testing.T) {
-	brimazEN := unmarshalFixtureCard(t, fixtureBrimazEN)
+	boltEN := scryfallFixture(t, fixtureBolt)
 	source := &printingsCardSource{
-		searchCards: []goscryfall.Card{brimazEN},
+		searchCards: []goscryfall.Card{boltEN},
 	}
 	s, _ := setupPrintingsTest(t, source)
-	s.addCard(t, fixtureBrimazEN)
-	s.addCard(t, fixtureBrimazJA)
-	s.addRow(t, fixtureBrimazJA, "nonfoil", 0, nil)
+	s.addCard(t, fixtureBolt)
+	s.addCard(t, fixtureBoltDE)
+	s.addRow(t, fixtureBoltDE, "nonfoil", 0, nil)
+	// Quantity has gorm:"default:1", so GORM replaces zero values on Create.
+	if err := s.db.Model(&models.Inventory{}).Where("scryfall_id = ?", fixtureBoltDE.id).UpdateColumn("quantity", 0).Error; err != nil {
+		t.Fatalf("failed to set zero quantity: %v", err)
+	}
 
-	status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle+"?lang=en")
+	status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle+"?lang=en")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	if len(cards) != 1 || cards[0].ID != fixtureBrimazEN.id {
-		t.Fatalf("got %d cards (%v), want only %s", len(cards), cards, fixtureBrimazEN.id)
+	if len(cards) != 1 || cards[0].ID != fixtureBolt.id {
+		t.Fatalf("got %d cards (%v), want only %s", len(cards), cards, fixtureBolt.id)
 	}
 }
 
 func TestPrintings_FallsBackToGetByIDAndSkipsUnresolvable(t *testing.T) {
-	brimazEN := unmarshalFixtureCard(t, fixtureBrimazEN)
-	brimazJA := unmarshalFixtureCard(t, fixtureBrimazJA)
+	boltEN := scryfallFixture(t, fixtureBolt)
+	boltDE := scryfallFixture(t, fixtureBoltDE)
 
 	t.Run("resolves missing local card via GetByID", func(t *testing.T) {
 		source := &printingsCardSource{
-			searchCards: []goscryfall.Card{brimazEN},
-			byID:        map[string]goscryfall.Card{fixtureBrimazJA.id: brimazJA},
+			searchCards: []goscryfall.Card{boltEN},
+			byID:        map[string]goscryfall.Card{fixtureBoltDE.id: boltDE},
 		}
 		s, _ := setupPrintingsTest(t, source)
-		s.addCard(t, fixtureBrimazEN)
-		s.addRow(t, fixtureBrimazJA, "nonfoil", 1, nil)
+		s.addCard(t, fixtureBolt)
+		s.addRow(t, fixtureBoltDE, "nonfoil", 1, nil)
 
-		status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle+"?lang=en")
+		status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle+"?lang=en")
 		if status != http.StatusOK {
 			t.Fatalf("status = %d, want 200", status)
 		}
-		if len(cards) != 2 || cards[0].ID != fixtureBrimazJA.id || cards[1].ID != fixtureBrimazEN.id {
-			t.Fatalf("cards = %+v, want [JA, EN]", cards)
+		if len(cards) != 2 || cards[0].ID != fixtureBoltDE.id || cards[1].ID != fixtureBolt.id {
+			t.Fatalf("cards = %+v, want [DE, EN]", cards)
 		}
 	})
 
 	t.Run("skips owned card when GetByID fails", func(t *testing.T) {
 		source := &printingsCardSource{
-			searchCards: []goscryfall.Card{brimazEN},
+			searchCards: []goscryfall.Card{boltEN},
 			byIDErr:     errors.New("scryfall unavailable"),
 		}
 		s, _ := setupPrintingsTest(t, source)
-		s.addRow(t, fixtureBrimazJA, "nonfoil", 1, nil)
+		s.addRow(t, fixtureBoltDE, "nonfoil", 1, nil)
 
-		status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle+"?lang=en")
+		status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle+"?lang=en")
 		if status != http.StatusOK {
 			t.Fatalf("status = %d, want 200", status)
 		}
-		if len(cards) != 1 || cards[0].ID != fixtureBrimazEN.id {
+		if len(cards) != 1 || cards[0].ID != fixtureBolt.id {
 			t.Fatalf("cards = %+v, want only catalog EN printing", cards)
 		}
 	})
@@ -366,15 +242,15 @@ func TestPrintings_ScryfallErrors(t *testing.T) {
 			searchErr: &goscryfall.Error{Status: http.StatusNotFound, Code: "not_found"},
 		}
 		s, _ := setupPrintingsTest(t, source)
-		s.addCard(t, fixtureBrimazJA)
-		s.addRow(t, fixtureBrimazJA, "nonfoil", 1, nil)
+		s.addCard(t, fixtureBoltDE)
+		s.addRow(t, fixtureBoltDE, "nonfoil", 1, nil)
 
-		status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle+"?lang=de")
+		status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle+"?lang=ja")
 		if status != http.StatusOK {
 			t.Fatalf("status = %d, want 200", status)
 		}
-		if len(cards) != 1 || cards[0].ID != fixtureBrimazJA.id {
-			t.Fatalf("cards = %+v, want owned JA printing", cards)
+		if len(cards) != 1 || cards[0].ID != fixtureBoltDE.id {
+			t.Fatalf("cards = %+v, want owned DE printing", cards)
 		}
 	})
 
@@ -384,7 +260,7 @@ func TestPrintings_ScryfallErrors(t *testing.T) {
 		}
 		s, _ := setupPrintingsTest(t, source)
 
-		resp, err := s.app.Test(httptest.NewRequest(http.MethodGet, "/api/cards/printings/"+testBrimazOracle, nil))
+		resp, err := s.app.Test(httptest.NewRequest(http.MethodGet, "/api/cards/printings/"+fixtureBolt.oracle, nil))
 		if err != nil {
 			t.Fatalf("request failed: %v", err)
 		}
@@ -404,20 +280,20 @@ func TestPrintings_ScryfallErrors(t *testing.T) {
 	t.Run("500 from Scryfall still returns local owned printings and skips GetByID fallback", func(t *testing.T) {
 		source := &printingsCardSource{
 			searchErr: &goscryfall.Error{Status: http.StatusInternalServerError, Code: "internal_error"},
-			byID:      map[string]goscryfall.Card{fixtureBrimazEN.id: unmarshalFixtureCard(t, fixtureBrimazEN)},
+			byID:      map[string]goscryfall.Card{fixtureBolt.id: scryfallFixture(t, fixtureBolt)},
 		}
 		s, _ := setupPrintingsTest(t, source)
-		s.addCard(t, fixtureBrimazJA)
-		s.addRow(t, fixtureBrimazJA, "nonfoil", 1, nil)
+		s.addCard(t, fixtureBoltDE)
+		s.addRow(t, fixtureBoltDE, "nonfoil", 1, nil)
 		// Owned printing absent from local cards table should not trigger GetByID when Scryfall already failed.
-		s.addRow(t, fixtureBrimazEN, "nonfoil", 1, &s.boxA.ID)
+		s.addRow(t, fixtureBolt, "nonfoil", 1, &s.boxA.ID)
 
-		status, cards := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle)
+		status, cards := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle)
 		if status != http.StatusOK {
 			t.Fatalf("status = %d, want 200", status)
 		}
-		if len(cards) != 1 || cards[0].ID != fixtureBrimazJA.id {
-			t.Fatalf("cards = %+v, want local owned JA printing only", cards)
+		if len(cards) != 1 || cards[0].ID != fixtureBoltDE.id {
+			t.Fatalf("cards = %+v, want local owned DE printing only", cards)
 		}
 		if source.getByIDCalls != 0 {
 			t.Errorf("getByIDCalls = %d, want 0", source.getByIDCalls)
@@ -426,21 +302,21 @@ func TestPrintings_ScryfallErrors(t *testing.T) {
 }
 
 func TestPrintings_UsesSettingsDefaults(t *testing.T) {
-	source := &printingsCardSource{searchCards: []goscryfall.Card{unmarshalFixtureCard(t, fixtureBrimazJA)}}
+	source := &printingsCardSource{searchCards: []goscryfall.Card{scryfallFixture(t, fixtureBoltDE)}}
 	s, settingsSvc := setupPrintingsTest(t, source)
 	ctx := context.Background()
-	if err := settingsSvc.Set(ctx, "scryfall_default_language", "ja"); err != nil {
+	if err := settingsSvc.Set(ctx, "scryfall_default_language", "de"); err != nil {
 		t.Fatalf("failed to set language setting: %v", err)
 	}
 	if err := settingsSvc.Set(ctx, "scryfall_default_search", "-is:digital"); err != nil {
 		t.Fatalf("failed to set default search setting: %v", err)
 	}
 
-	status, _ := getPrintings(t, s, "/api/cards/printings/"+testBrimazOracle)
+	status, _ := getPrintings(t, s, "/api/cards/printings/"+fixtureBolt.oracle)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	want := "oracleid:" + testBrimazOracle + " -is:digital l:ja"
+	want := "oracleid:" + fixtureBolt.oracle + " -is:digital l:de"
 	if source.lastQuery != want {
 		t.Errorf("query = %q, want %q", source.lastQuery, want)
 	}

@@ -19,6 +19,7 @@ function makeCard(overrides: Partial<EnhancedCardResult> = {}): EnhancedCardResu
 		color_identity: ['R'],
 		finishes: ['nonfoil'],
 		prices: {},
+		legalities: [],
 		image_uri: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
 		inventory: {
 			this_printing: [],

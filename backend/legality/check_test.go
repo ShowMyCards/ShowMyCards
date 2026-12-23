@@ -618,6 +618,90 @@ func TestCheck_LocalizedCardNames(t *testing.T) {
 	})
 }
 
+func TestForCard(t *testing.T) {
+	t.Run("returns all supported paper formats in deck-legality display order", func(t *testing.T) {
+		c := card("Plains")
+		got := legality.ForCard(c)
+
+		deckResults := legality.Check(nil, nil)
+		if len(got) != len(deckResults) {
+			t.Fatalf("got %d formats (%+v), want %d matching Check", len(got), got, len(deckResults))
+		}
+		for i, want := range deckResults {
+			if got[i].Format != want.Format || got[i].Name != want.Name || got[i].Restricted {
+				t.Errorf("index %d: got %+v, want {Format:%q Name:%q Restricted:false}", i, got[i], want.Format, want.Name)
+			}
+		}
+	})
+
+	t.Run("keeps only legal and restricted formats and flags restricted", func(t *testing.T) {
+		solRing := scryfall.Card{
+			Name:     "Sol Ring",
+			TypeLine: "Artifact",
+			Legalities: scryfall.Legalities{
+				Standard:    scryfall.LegalityNotLegal,
+				Pioneer:     scryfall.LegalityNotLegal,
+				Modern:      scryfall.LegalityNotLegal,
+				Legacy:      scryfall.LegalityBanned,
+				Vintage:     scryfall.LegalityRestricted,
+				Pauper:      scryfall.LegalityNotLegal,
+				Future:      scryfall.LegalityNotLegal,
+				Commander:   scryfall.LegalityLegal,
+				Oathbreaker: scryfall.LegalityBanned,
+				// Unsupported formats (Arena / community) are ignored even when legal.
+				Historic:  scryfall.LegalityLegal,
+				PreDH:     scryfall.LegalityLegal,
+				PreModern: scryfall.LegalityLegal,
+			},
+		}
+
+		want := []legality.CardFormat{
+			{Format: "vintage", Name: "Vintage", Restricted: true},
+			{Format: "commander", Name: "Commander"},
+		}
+		got := legality.ForCard(solRing)
+		if !slices.Equal(got, want) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("returns non-nil empty slice for playable cards not legal in any format", func(t *testing.T) {
+		unCard := scryfall.Card{
+			Name:     "Blacker Lotus",
+			TypeLine: "Artifact",
+			Legalities: scryfall.Legalities{
+				Standard:  scryfall.LegalityNotLegal,
+				Legacy:    scryfall.LegalityBanned,
+				Vintage:   scryfall.LegalityBanned,
+				Commander: scryfall.LegalityNotLegal,
+			},
+		}
+
+		got := legality.ForCard(unCard)
+		if got == nil {
+			t.Fatal("got nil, want non-nil empty slice for non-extra card")
+		}
+		if len(got) != 0 {
+			t.Errorf("got %+v, want empty slice", got)
+		}
+	})
+
+	t.Run("returns nil for deck extras", func(t *testing.T) {
+		extras := []scryfall.Card{
+			card("Goblin", layout(scryfall.LayoutToken), typeLine("Token Creature — Goblin")),
+			card("Art Card", layout(scryfall.LayoutArtSeries)),
+			card("Jace Emblem", layout(scryfall.LayoutEmblem), typeLine("Emblem — Jace")),
+			card("Tomb of Annihilation", typeLine("Dungeon")),
+			card("Goblins", layout(scryfall.Layout("front_card"))),
+		}
+		for _, extra := range extras {
+			if got := legality.ForCard(extra); got != nil {
+				t.Errorf("%s: got %+v, want nil for deck extra", extra.Name, got)
+			}
+		}
+	})
+}
+
 func TestCheckWithResolver(t *testing.T) {
 	toMap := func(results []legality.Result) map[string]legality.Result {
 		m := make(map[string]legality.Result, len(results))

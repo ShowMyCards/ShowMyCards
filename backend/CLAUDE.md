@@ -19,6 +19,7 @@ ShowMyCards/
 │   ├── main.go                  # Application entry point, graceful shutdown handling
 │   ├── api/                     # HTTP handlers
 │   │   ├── bulk_data.go         # Bulk data import operations
+│   │   ├── collection_search.go # Collection search (Scryfall syntax, local engine)
 │   │   ├── dashboard.go         # Dashboard statistics
 │   │   ├── health.go            # Health check endpoint
 │   │   ├── inventory.go         # Inventory CRUD + batch operations + resort
@@ -46,6 +47,8 @@ ShowMyCards/
 │   │   ├── converter.go         # Scryfall card to rule data conversion
 │   │   ├── evaluator.go         # expr-lang based rule evaluator
 │   │   └── evaluator_test.go    # Rule evaluation tests
+│   ├── cardquery/               # Local Scryfall-syntax engine (parser, keywords, sort)
+│   ├── cmd/querycompare/        # Manual tool: compare collection search with Scryfall
 │   ├── scryfall/                # Scryfall API client
 │   │   └── client.go            # HTTP client for Scryfall API
 │   ├── server/                  # Server setup and routing
@@ -210,6 +213,10 @@ Go types are mapped to TypeScript as follows:
 - `GET /api/inventory/cards` - List inventory as enhanced card results with Scryfall data
   - Query params: `page`, `page_size`, `storage_location_id`
 - `GET /api/inventory/by-oracle/:oracle_id` - Get all printings of a card by oracle ID
+- `GET /api/inventory/search` - Search owned printings with Scryfall syntax, evaluated locally
+  (package `cardquery`); every match in one response, newest first unless `order:`
+  - Query params: `q`, `storage_location_id` (or "null" for unassigned; absent = everything)
+  - Invalid or unsupported queries return 400 `{error, code, keyword}`
 - `GET /api/inventory/unassigned/count` - Count inventory items without storage location
 - `POST /api/inventory/batch/move` - Batch move items to a storage location
 - `DELETE /api/inventory/batch` - Batch delete inventory items
@@ -286,10 +293,13 @@ renamed on startup by `renameSettingKeys` in `database/client.go`.
 ### Card Search
 
 - `GET /api/search` - Search cards via Scryfall with inventory data
-  - Query params: `q` (search query), `page` (default: 1)
-  - Returns enhanced results with inventory info (this printing, other printings)
+  - Query params: `q` (search query), `page` (default: 1), `lang` (a language code or `any`;
+    default: the `scryfall_default_language` setting, unless `q` has a language clause)
+  - Collection keywords (`finish:`, `qty`, `free`) return 400 `code: collection_only`
+  - Returns enhanced results with inventory info (this printing, other printings) and deck
+    availability (`deck`: owned, decked, free, and free copies per owned printing)
 - `GET /api/cards/printings/:oracle_id` - Get all printings of a card (owned printings across all languages first, plus language-filtered Scryfall printings)
-- `GET /api/search/:id` - Get single card by Scryfall ID
+- `GET /api/cards/:id` - Get single card by Scryfall ID
 
 ## Domain Model
 
@@ -419,8 +429,10 @@ Application settings and configuration.
 
 These types are exported to TypeScript via tygo and used in API responses.
 
-### Search Types (`api/search.go`)
+### Search Types (`api/search.go`, `api/collection_search.go`)
 
+- **CollectionSearchResponse** - Every owned printing matching a collection search (`data`, `total_cards`)
+- **QueryErrorResponse** - A rejected query: `error` (one line for people), `code`, `keyword`
 - **SearchResponse** - Paginated search results with `data`, `page`, `total_cards`, `has_more`
 - **CardPrices** - Price data (usd, usd_foil, usd_etched, eur, eur_foil, tix)
 - **CardResult** - Basic card data from Scryfall
@@ -429,6 +441,8 @@ These types are exported to TypeScript via tygo and used in API responses.
 
 ### Inventory Types (`api/inventory.go`)
 
+- **InventoryCard** - EnhancedCardResult + `deck` (DeckAvailability), the shape of search and collection-search results
+- **DeckAvailability** - Copies owned, decked and free for decks, plus `printings` (free copies per owned printing)
 - **InventoryCardsResponse** - Paginated card results with inventory data
 - **ExistingPrintingInfo** - Info about a printing in inventory (scryfall_id, treatment, quantity, location)
 - **ByOracleResponse** - All printings of a card by oracle ID with unique locations
