@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.1](https://github.com/ShowMyCards/ShowMyCards/compare/v0.5.0...v0.5.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **frontend:** merge inventory cards split across pages ([#259](https://github.com/ShowMyCards/ShowMyCards/issues/259)) ([37b3178](https://github.com/ShowMyCards/ShowMyCards/commit/37b31781f5d7e210cb9f11e696dbd1c805e52bec))
+
+
+### Dependencies
+
+* **deps:** update dependency daisyui to v5.8.3 ([#254](https://github.com/ShowMyCards/ShowMyCards/issues/254)) ([15fcc54](https://github.com/ShowMyCards/ShowMyCards/commit/15fcc54bb1bd2034206fc4af784bf268a525253e))
+* **deps:** update dependency prettier to v3.10.3 ([#255](https://github.com/ShowMyCards/ShowMyCards/issues/255)) ([435944b](https://github.com/ShowMyCards/ShowMyCards/commit/435944b0732bb158605ac2753fa4d8749d402c57))
+
 ## [0.5.0](https://github.com/ShowMyCards/ShowMyCards/compare/v0.4.0...v0.5.0) (2026-12-20)
 
 
