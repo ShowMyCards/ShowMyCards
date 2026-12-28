@@ -225,12 +225,13 @@ func (e *Evaluator) ValidateExpression(expression string) error {
 	depth := 0
 	maxDepth := 0
 	for _, ch := range expression {
-		if ch == '(' {
+		switch ch {
+		case '(':
 			depth++
 			if depth > maxDepth {
 				maxDepth = depth
 			}
-		} else if ch == ')' {
+		case ')':
 			depth--
 		}
 	}

@@ -325,8 +325,8 @@ func TestScryfallCardToRuleData_FullCard(t *testing.T) {
 		Reprint:         true,
 		Digital:         false,
 		Reserved:        true,
-		Foil:            false,
-		NonFoil:         true,
+		Foil:            false, //nolint:staticcheck // Covers the deprecated field that rules still expose.
+		NonFoil:         true,  //nolint:staticcheck // Covers the deprecated field that rules still expose.
 		Oversized:       false,
 		FullArt:         false,
 		Booster:         true,

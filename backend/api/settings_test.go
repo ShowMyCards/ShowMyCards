@@ -446,7 +446,9 @@ func TestSettingsUpdateBulk_InvalidValue(t *testing.T) {
 	}
 
 	var result map[string]string
-	json.Unmarshal(body, &result)
+	if err := json.Unmarshal(body, &result); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
 	if !strings.Contains(result["error"], "data_backup_time") {
 		t.Errorf("expected error to name the invalid key, got %q", result["error"])
 	}

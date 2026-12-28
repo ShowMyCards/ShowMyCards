@@ -140,7 +140,7 @@ func GetCardSyncState(ctx context.Context, db *gorm.DB) (map[string]CardSyncStat
 	if err != nil {
 		return nil, fmt.Errorf("querying card sync state: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }() // iteration errors are reported by rows.Err
 
 	state := make(map[string]CardSyncState)
 	for rows.Next() {

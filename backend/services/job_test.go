@@ -127,9 +127,15 @@ func TestJobService_List_WithJobs(t *testing.T) {
 	ctx := context.Background()
 
 	// Create multiple jobs
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 
 	jobs, total, err := service.List(ctx, 1, 10, nil, nil)
 	if err != nil {
@@ -151,7 +157,9 @@ func TestJobService_List_Pagination(t *testing.T) {
 
 	// Create 5 jobs
 	for i := 0; i < 5; i++ {
-		service.Create(ctx, models.JobTypeBulkDataImport, "{}")
+		if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+			t.Fatalf("failed to create job: %v", err)
+		}
 	}
 
 	// Get page 2 with page size 2
@@ -176,11 +184,17 @@ func TestJobService_List_FilterByStatus(t *testing.T) {
 	// Create jobs with different statuses
 	job1, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
 	job2, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 
 	// Mark some as completed
-	service.Complete(ctx, job1.ID)
-	service.Complete(ctx, job2.ID)
+	if err := service.Complete(ctx, job1.ID); err != nil {
+		t.Fatalf("failed to complete job: %v", err)
+	}
+	if err := service.Complete(ctx, job2.ID); err != nil {
+		t.Fatalf("failed to complete job: %v", err)
+	}
 
 	// Filter by completed status
 	status := models.JobStatusCompleted
@@ -209,8 +223,12 @@ func TestJobService_List_FilterByType(t *testing.T) {
 	ctx := context.Background()
 
 	// Create jobs of different types
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 
 	// Filter by type
 	jobType := models.JobTypeBulkDataImport
@@ -279,7 +297,9 @@ func TestJobService_Complete_Success(t *testing.T) {
 	ctx := context.Background()
 
 	job, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Start(ctx, job.ID)
+	if err := service.Start(ctx, job.ID); err != nil {
+		t.Fatalf("failed to start job: %v", err)
+	}
 
 	err := service.Complete(ctx, job.ID)
 	if err != nil {
@@ -306,7 +326,9 @@ func TestJobService_Fail_Success(t *testing.T) {
 	ctx := context.Background()
 
 	job, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Start(ctx, job.ID)
+	if err := service.Start(ctx, job.ID); err != nil {
+		t.Fatalf("failed to start job: %v", err)
+	}
 
 	errorMsg := "Download failed: network timeout"
 	err := service.Fail(ctx, job.ID, errorMsg)
@@ -371,7 +393,9 @@ func TestJobService_CleanupOldJobs_Success(t *testing.T) {
 
 	// Create a recent job
 	ctx := context.Background()
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 
 	// Cleanup jobs older than 30 days
 	deleted, err := service.CleanupOldJobs(ctx, 30)
@@ -396,8 +420,12 @@ func TestJobService_CleanupOldJobs_NoOldJobs(t *testing.T) {
 	ctx := context.Background()
 
 	// Create only recent jobs
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Create(ctx, models.JobTypeBulkDataImport, "{}")
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, "{}"); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 
 	deleted, err := service.CleanupOldJobs(ctx, 30)
 	if err != nil {
@@ -418,9 +446,13 @@ func TestJobService_CancelStaleJobs_Success(t *testing.T) {
 	// Create jobs in various states
 	pendingJob, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
 	inProgressJob, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Start(ctx, inProgressJob.ID)
+	if err := service.Start(ctx, inProgressJob.ID); err != nil {
+		t.Fatalf("failed to start job: %v", err)
+	}
 	completedJob, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Complete(ctx, completedJob.ID)
+	if err := service.Complete(ctx, completedJob.ID); err != nil {
+		t.Fatalf("failed to complete job: %v", err)
+	}
 
 	// Cancel stale jobs
 	cancelled, err := service.CancelStaleJobs(ctx)
@@ -460,7 +492,9 @@ func TestJobService_CancelStaleJobs_NoStaleJobs(t *testing.T) {
 
 	// Create only completed jobs
 	job, _ := service.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	service.Complete(ctx, job.ID)
+	if err := service.Complete(ctx, job.ID); err != nil {
+		t.Fatalf("failed to complete job: %v", err)
+	}
 
 	cancelled, err := service.CancelStaleJobs(ctx)
 	if err != nil {
@@ -479,9 +513,13 @@ func TestJobService_GetLastJobByType_Success(t *testing.T) {
 	ctx := context.Background()
 
 	// Create multiple jobs of same type
-	service.Create(ctx, models.JobTypeBulkDataImport, `{"order": 1}`)
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, `{"order": 1}`); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 	time.Sleep(10 * time.Millisecond) // Ensure different timestamps
-	service.Create(ctx, models.JobTypeBulkDataImport, `{"order": 2}`)
+	if _, err := service.Create(ctx, models.JobTypeBulkDataImport, `{"order": 2}`); err != nil {
+		t.Fatalf("failed to create job: %v", err)
+	}
 	time.Sleep(10 * time.Millisecond)
 	lastJob, _ := service.Create(ctx, models.JobTypeBulkDataImport, `{"order": 3}`)
 
