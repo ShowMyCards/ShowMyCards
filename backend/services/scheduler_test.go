@@ -206,7 +206,9 @@ func TestScheduler_ShouldRunTask_PersistedLastRun(t *testing.T) {
 	}
 
 	// Set persisted last run to recent time
-	settingsService.SetTime(context.Background(), "test_task_last_run", time.Now())
+	if err := settingsService.SetTime(context.Background(), "test_task_last_run", time.Now()); err != nil {
+		t.Fatalf("failed to set test_task_last_run: %v", err)
+	}
 
 	// Should check persisted time and return false
 	if scheduler.shouldRunTask(context.Background(), task, time.Now()) {
@@ -307,7 +309,9 @@ func TestScheduler_ShouldRunTask_PersistedOverdue(t *testing.T) {
 	}
 
 	// Set persisted last run to 48 hours ago (well past interval)
-	settingsService.SetTime(context.Background(), "test_task_last_run", time.Now().Add(-48*time.Hour))
+	if err := settingsService.SetTime(context.Background(), "test_task_last_run", time.Now().Add(-48*time.Hour)); err != nil {
+		t.Fatalf("failed to set test_task_last_run: %v", err)
+	}
 
 	if !scheduler.shouldRunTask(context.Background(), task, time.Now()) {
 		t.Error("expected task with overdue persisted run to be runnable")
@@ -323,7 +327,9 @@ func TestScheduler_ShouldRunTask_InMemoryOverridesPersistedRecent(t *testing.T) 
 	}
 
 	// Persisted says it ran 2 hours ago (overdue)
-	settingsService.SetTime(context.Background(), "test_task_last_run", time.Now().Add(-2*time.Hour))
+	if err := settingsService.SetTime(context.Background(), "test_task_last_run", time.Now().Add(-2*time.Hour)); err != nil {
+		t.Fatalf("failed to set test_task_last_run: %v", err)
+	}
 
 	// But in-memory says it ran just now
 	scheduler.lastRunMu.Lock()
@@ -399,7 +405,9 @@ func TestScheduler_CheckTask_DisabledBySettings(t *testing.T) {
 	}
 
 	// Disable the task via settings
-	settingsService.Set(context.Background(), "test_disabled_enabled", "false")
+	if err := settingsService.Set(context.Background(), "test_disabled_enabled", "false"); err != nil {
+		t.Fatalf("failed to set test_disabled_enabled: %v", err)
+	}
 
 	scheduler.checkTask(context.Background(), task, false)
 
@@ -422,8 +430,12 @@ func TestScheduler_CheckTask_EnabledBySettings(t *testing.T) {
 	}
 
 	// Enable the task via settings
-	settingsService.Set(context.Background(), "test_enabled_enabled", "true")
-	settingsService.Set(context.Background(), "test_enabled_time", time.Now().Format("15:04"))
+	if err := settingsService.Set(context.Background(), "test_enabled_enabled", "true"); err != nil {
+		t.Fatalf("failed to set test_enabled_enabled: %v", err)
+	}
+	if err := settingsService.Set(context.Background(), "test_enabled_time", time.Now().Format("15:04")); err != nil {
+		t.Fatalf("failed to set test_enabled_time: %v", err)
+	}
 
 	scheduler.checkTask(context.Background(), task, false)
 
@@ -445,8 +457,13 @@ func TestScheduler_CheckTask_CatchupSkipsTimeWindow(t *testing.T) {
 		},
 	}
 
-	settingsService.Set(context.Background(), "test_catchup_enabled", "true")
-	settingsService.Set(context.Background(), "test_catchup_time", time.Now().Add(-2*time.Hour).Format("15:04")) // not now
+	if err := settingsService.Set(context.Background(), "test_catchup_enabled", "true"); err != nil {
+		t.Fatalf("failed to set test_catchup_enabled: %v", err)
+	}
+	// not now
+	if err := settingsService.Set(context.Background(), "test_catchup_time", time.Now().Add(-2*time.Hour).Format("15:04")); err != nil {
+		t.Fatalf("failed to set test_catchup_time: %v", err)
+	}
 
 	// Running as catchup should skip the time window check
 	scheduler.checkTask(context.Background(), task, true)
@@ -458,7 +475,9 @@ func TestScheduler_CheckTask_CatchupSkipsTimeWindow(t *testing.T) {
 
 func TestScheduler_CheckTask_PreventsDuplicateExecution(t *testing.T) {
 	scheduler, _, _, settingsService, _ := setupSchedulerTest(t)
-	settingsService.Set(context.Background(), "test_dedup_enabled", "true")
+	if err := settingsService.Set(context.Background(), "test_dedup_enabled", "true"); err != nil {
+		t.Fatalf("failed to set test_dedup_enabled: %v", err)
+	}
 
 	var runCount atomic.Int32
 	blocker := make(chan struct{})
@@ -494,9 +513,15 @@ func TestScheduler_Integration_DisabledTasks(t *testing.T) {
 	scheduler, _, jobService, settingsService, _ := setupSchedulerTest(t)
 
 	// Disable all auto-updates
-	settingsService.Set(context.Background(), "bulk_data_update_enabled", "false")
-	settingsService.Set(context.Background(), "set_data_update_enabled", "false")
-	settingsService.Set(context.Background(), "symbol_data_update_enabled", "false")
+	if err := settingsService.Set(context.Background(), "bulk_data_update_enabled", "false"); err != nil {
+		t.Fatalf("failed to set bulk_data_update_enabled: %v", err)
+	}
+	if err := settingsService.Set(context.Background(), "set_data_update_enabled", "false"); err != nil {
+		t.Fatalf("failed to set set_data_update_enabled: %v", err)
+	}
+	if err := settingsService.Set(context.Background(), "symbol_data_update_enabled", "false"); err != nil {
+		t.Fatalf("failed to set symbol_data_update_enabled: %v", err)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
@@ -734,8 +759,12 @@ func TestScheduler_RunNow_UnknownTask(t *testing.T) {
 func TestScheduler_RunNow_RunsDisabledTaskOutsideWindow(t *testing.T) {
 	scheduler, _, jobService, settingsService, _ := setupSchedulerTest(t)
 	ctx := context.Background()
-	settingsService.Set(ctx, "data_backup_enabled", "false")
-	settingsService.Set(ctx, "data_backup_time", time.Now().Add(-2*time.Hour).Format("15:04"))
+	if err := settingsService.Set(ctx, "data_backup_enabled", "false"); err != nil {
+		t.Fatalf("failed to set data_backup_enabled: %v", err)
+	}
+	if err := settingsService.Set(ctx, "data_backup_time", time.Now().Add(-2*time.Hour).Format("15:04")); err != nil {
+		t.Fatalf("failed to set data_backup_time: %v", err)
+	}
 
 	id, err := scheduler.RunNow(ctx, "data_backup")
 	job := waitForJob(t, jobService, mustStart(t, id, err))
@@ -750,7 +779,9 @@ func TestScheduler_RunNow_RejectsWhileJobActive(t *testing.T) {
 
 	// An in-progress import (e.g. started on startup or by an earlier run).
 	active, _ := jobService.Create(ctx, models.JobTypeSetDataImport, "{}")
-	jobService.Start(ctx, active.ID)
+	if err := jobService.Start(ctx, active.ID); err != nil {
+		t.Fatalf("failed to start job: %v", err)
+	}
 
 	if _, err := scheduler.RunNow(ctx, "set_data_update"); !errors.Is(err, ErrTaskRunning) {
 		t.Errorf("err = %v, want ErrTaskRunning", err)
@@ -837,7 +868,9 @@ func TestScheduler_InBackground_PanicFailsJob(t *testing.T) {
 	task, _ := scheduler.task("data_backup")
 
 	job, _ := jobService.Create(ctx, models.JobTypeDataBackup, "{}")
-	jobService.Start(ctx, job.ID)
+	if err := jobService.Start(ctx, job.ID); err != nil {
+		t.Fatalf("failed to start job: %v", err)
+	}
 	scheduler.inBackground(ctx, task, job.ID, func(context.Context) error { panic("boom") })
 
 	got := waitForJob(t, jobService, job.ID)

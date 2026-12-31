@@ -40,7 +40,10 @@ func TestGetManifestPage_DecodesAndSendsHeaders(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newClientWithAPI(&mockAPI{})
+	client, err := newClientWithAPI(&mockAPI{})
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.manifestInterval = 0
 	defer client.Close()
 
@@ -77,7 +80,10 @@ func TestGetManifestPage_PacingAndContextCancel(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newClientWithAPI(&mockAPI{})
+	client, err := newClientWithAPI(&mockAPI{})
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.manifestInterval = 60 * time.Millisecond
 	defer client.Close()
 
@@ -96,7 +102,7 @@ func TestGetManifestPage_PacingAndContextCancel(t *testing.T) {
 	client.manifestInterval = 5 * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	_, err := client.GetManifestPage(ctx, server.URL)
+	_, err = client.GetManifestPage(ctx, server.URL)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("expected context.DeadlineExceeded, got %v", err)
 	}
@@ -116,7 +122,10 @@ func TestGetManifestPage_RateLimitRetry(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newClientWithAPI(&mockAPI{})
+	client, err := newClientWithAPI(&mockAPI{})
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.manifestInterval = 0
 	client.retryDelay = time.Millisecond
 	defer client.Close()
@@ -141,12 +150,15 @@ func TestGetManifestPage_RateLimitExhausted(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newClientWithAPI(&mockAPI{})
+	client, err := newClientWithAPI(&mockAPI{})
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.manifestInterval = 0
 	client.retryDelay = time.Millisecond
 	defer client.Close()
 
-	_, err := client.GetManifestPage(context.Background(), server.URL)
+	_, err = client.GetManifestPage(context.Background(), server.URL)
 	if err == nil {
 		t.Fatal("expected error after exhausting 429 retries")
 	}
@@ -163,11 +175,14 @@ func TestGetManifestPage_ErrorResponses(t *testing.T) {
 		}))
 		defer server.Close()
 
-		client := newClientWithAPI(&mockAPI{})
+		client, err := newClientWithAPI(&mockAPI{})
+		if err != nil {
+			t.Fatalf("newClientWithAPI: %v", err)
+		}
 		client.manifestInterval = 0
 		defer client.Close()
 
-		_, err := client.GetManifestPage(context.Background(), server.URL)
+		_, err = client.GetManifestPage(context.Background(), server.URL)
 		if err == nil || !strings.Contains(err.Error(), "502") {
 			t.Errorf("expected 502 error, got %v", err)
 		}
@@ -179,11 +194,14 @@ func TestGetManifestPage_ErrorResponses(t *testing.T) {
 		}))
 		defer server.Close()
 
-		client := newClientWithAPI(&mockAPI{})
+		client, err := newClientWithAPI(&mockAPI{})
+		if err != nil {
+			t.Fatalf("newClientWithAPI: %v", err)
+		}
 		client.manifestInterval = 0
 		defer client.Close()
 
-		_, err := client.GetManifestPage(context.Background(), server.URL)
+		_, err = client.GetManifestPage(context.Background(), server.URL)
 		if err == nil {
 			t.Fatal("expected decode error")
 		}

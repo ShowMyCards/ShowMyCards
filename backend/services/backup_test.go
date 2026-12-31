@@ -74,13 +74,21 @@ func TestCreateBackup_ProducesValidGzippedJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open backup file: %v", err)
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Errorf("failed to close f: %v", err)
+		}
+	}()
 
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		t.Fatalf("backup is not valid gzip: %v", err)
 	}
-	defer gz.Close()
+	defer func() {
+		if err := gz.Close(); err != nil {
+			t.Errorf("failed to close gz: %v", err)
+		}
+	}()
 
 	raw, err := io.ReadAll(gz)
 	if err != nil {

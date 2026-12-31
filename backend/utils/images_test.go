@@ -21,17 +21,17 @@ func TestExtractCardImageURI_StandardCard(t *testing.T) {
 	}{
 		{
 			name: "prefers grid over all other versions",
-			uris: scryfall.ImageURIs{Grid: gridURI, JPEG: jpegURI, Normal: normalURI, PNG: pngURI},
+			uris: scryfall.ImageURIs{Grid: gridURI, JPEG: jpegURI, Normal: normalURI, PNG: pngURI}, //nolint:staticcheck // Covers the legacy fallback.
 			want: gridURI,
 		},
 		{
 			name: "falls back to jpeg without grid",
-			uris: scryfall.ImageURIs{JPEG: jpegURI, Normal: normalURI, PNG: pngURI},
+			uris: scryfall.ImageURIs{JPEG: jpegURI, Normal: normalURI, PNG: pngURI}, //nolint:staticcheck // Covers the legacy fallback.
 			want: jpegURI,
 		},
 		{
 			name: "falls back to normal for rows stored before the new keys",
-			uris: scryfall.ImageURIs{Normal: normalURI, PNG: pngURI},
+			uris: scryfall.ImageURIs{Normal: normalURI, PNG: pngURI}, //nolint:staticcheck // Covers the legacy fallback.
 			want: normalURI,
 		},
 	}
@@ -99,7 +99,7 @@ func TestExtractCardImageURI_DoubleFaced_FallsBackToNormal(t *testing.T) {
 		CardFaces: []scryfall.CardFace{
 			{
 				ImageURIs: scryfall.ImageURIs{
-					Normal: "https://example.com/normal/front.jpg",
+					Normal: "https://example.com/normal/front.jpg", //nolint:staticcheck // Covers the legacy fallback.
 					PNG:    "https://example.com/png/front.png",
 				},
 			},

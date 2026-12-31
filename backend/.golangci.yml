@@ -1,0 +1,12 @@
+version: "2"
+
+linters:
+  # The v2 defaults: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  settings:
+    errcheck:
+      exclude-functions:
+        # Closing a stream we only read from (HTTP bodies) has no actionable
+        # error. Deliberately narrower than the std-error-handling preset,
+        # which would also hide unchecked closes on files we write to.
+        - (io.ReadCloser).Close

@@ -28,8 +28,8 @@ func ScryfallCardToRuleData(card scryfall.Card, treatment string) (map[string]in
 	cardData["reprint"] = card.Reprint
 	cardData["digital"] = card.Digital
 	cardData["reserved"] = card.Reserved
-	cardData["foil"] = card.Foil
-	cardData["nonfoil"] = card.NonFoil
+	cardData["foil"] = card.Foil       //nolint:staticcheck // Deprecated field kept so existing user rules on "foil" still work.
+	cardData["nonfoil"] = card.NonFoil //nolint:staticcheck // Deprecated field kept so existing user rules on "nonfoil" still work.
 	cardData["oversized"] = card.Oversized
 	cardData["full_art"] = card.FullArt
 	cardData["booster"] = card.Booster

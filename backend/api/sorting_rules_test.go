@@ -145,7 +145,9 @@ func TestSortingRulesList_OrderByPriority(t *testing.T) {
 	// Extract rules from the Data field
 	dataBytes, _ := json.Marshal(result.Data)
 	var rules []models.SortingRule
-	json.Unmarshal(dataBytes, &rules)
+	if err := json.Unmarshal(dataBytes, &rules); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
 
 	// Verify order
 	if len(rules) != 3 {

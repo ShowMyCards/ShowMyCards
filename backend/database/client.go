@@ -63,7 +63,7 @@ func NewClient(dbPath string) (*Client, error) {
 	// where SQLite silently falls back to a rollback journal).
 	var journalMode string
 	if err := db.Raw("PRAGMA journal_mode").Scan(&journalMode).Error; err != nil {
-		sqlDB.Close()
+		_ = sqlDB.Close() // the original error is the one worth reporting
 		return nil, fmt.Errorf("failed to read journal mode: %w", err)
 	}
 	if !strings.EqualFold(journalMode, "wal") {
@@ -72,7 +72,7 @@ func NewClient(dbPath string) (*Client, error) {
 
 	// Run migrations
 	if err := migrate(db); err != nil {
-		sqlDB.Close()
+		_ = sqlDB.Close() // the original error is the one worth reporting
 		return nil, fmt.Errorf("failed to run migrations: %w", err)
 	}
 
