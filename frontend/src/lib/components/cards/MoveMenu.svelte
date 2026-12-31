@@ -34,7 +34,10 @@
 
 <Dropdown
 	placement={top ? 'dropdown-top dropdown-center' : 'dropdown-end'}
-	summaryClass="btn btn-ghost {text ? 'btn-sm rounded-full' : 'btn-square btn-xs ml-1'}"
+	class={text ? 'shrink-0' : ''}
+	summaryClass="btn btn-ghost {text
+		? 'btn-sm rounded-full px-2 whitespace-nowrap lg:px-3'
+		: 'btn-square btn-xs ml-1'}"
 	menuClass="w-60 max-h-72"
 	{disabled}
 	title="Move"
@@ -42,7 +45,7 @@
 	onOpenChange={countOpen}>
 	{#snippet trigger()}
 		<ArrowRightLeft class={text ? 'size-4' : 'size-3.5'} />
-		{#if text}<span class="hidden sm:inline">{text}</span>{/if}
+		{#if text}<span class="hidden lg:inline">{text}</span>{/if}
 	{/snippet}
 	{#snippet children(close)}
 		<li class="menu-title">Move to</li>

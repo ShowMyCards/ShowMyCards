@@ -153,7 +153,7 @@
 
 {#if view.selecting}
 	<div
-		class="fixed bottom-16 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-primary/40 bg-base-200 p-1.5 shadow-2xl"
+		class="fixed inset-x-0 bottom-16 z-50 mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 rounded-3xl border border-primary/40 bg-base-200 p-1.5 shadow-2xl"
 		role="toolbar"
 		aria-label="Selected cards"
 		transition:fly={{ y: 16, duration: 180 }}>
@@ -170,12 +170,12 @@
 		{#if !allChecked}
 			<button
 				type="button"
-				class="btn btn-ghost btn-sm rounded-full whitespace-nowrap"
+				class="btn btn-ghost btn-sm rounded-full px-2 whitespace-nowrap lg:px-3"
 				title="Select all"
 				aria-label="Select all"
 				onclick={() => view.checkAll()}>
-				<CheckCheck class="size-4 sm:hidden" />
-				<span class="hidden sm:inline">Select all</span>
+				<CheckCheck class="size-4 lg:hidden" />
+				<span class="hidden lg:inline">Select all</span>
 			</button>
 		{/if}
 
@@ -191,43 +191,43 @@
 			onMove={move} />
 		<button
 			type="button"
-			class="btn btn-ghost btn-sm rounded-full"
+			class="btn btn-ghost btn-sm rounded-full px-2 whitespace-nowrap lg:px-3"
 			title="Add to deck"
 			aria-label="Add selected cards to a deck"
 			disabled={running}
 			onclick={() => (addingToDeck = true)}>
 			<LayersPlus class="size-4" />
-			<span class="hidden sm:inline">Add to deck</span>
+			<span class="hidden lg:inline">Add to deck</span>
 		</button>
 		<button
 			type="button"
-			class="btn btn-ghost btn-sm rounded-full"
+			class="btn btn-ghost btn-sm rounded-full px-2 whitespace-nowrap lg:px-3"
 			title="Re-sort with the sorting rules"
 			aria-label="Re-sort selected copies with the sorting rules"
 			disabled={running || copies === 0}
 			onclick={() => run((picked) => resortCopies(picked, view.location))}>
 			<RefreshCw class="size-4" />
-			<span class="hidden sm:inline">Re-sort</span>
+			<span class="hidden lg:inline">Re-sort</span>
 		</button>
 		<button
 			type="button"
-			class="btn btn-ghost btn-sm rounded-full"
+			class="btn btn-ghost btn-sm rounded-full px-2 whitespace-nowrap lg:px-3"
 			title="Export card list"
 			aria-label="Export selected cards"
 			disabled={running}
 			onclick={() => (exporting = true)}>
 			<ClipboardCopy class="size-4" />
-			<span class="hidden sm:inline">Export</span>
+			<span class="hidden lg:inline">Export</span>
 		</button>
 		<button
 			type="button"
-			class="btn btn-ghost btn-sm rounded-full text-error"
+			class="btn btn-ghost btn-sm rounded-full px-2 whitespace-nowrap text-error lg:px-3"
 			title="Delete"
 			aria-label="Delete selected copies"
 			disabled={running || copies === 0}
 			onclick={() => (confirmingDelete = true)}>
 			<Trash2 class="size-4" />
-			<span class="hidden sm:inline">Delete</span>
+			<span class="hidden lg:inline">Delete</span>
 		</button>
 		<button
 			type="button"
