@@ -8,6 +8,14 @@ import (
 	"testing"
 )
 
+// closeClient closes the client, failing the test if the close errors.
+func closeClient(t *testing.T, client *Client) {
+	t.Helper()
+	if err := client.Close(); err != nil {
+		t.Errorf("failed to close client: %v", err)
+	}
+}
+
 func TestNewClient_Success(t *testing.T) {
 	// Create temporary database
 	tmpDir := t.TempDir()
@@ -17,7 +25,7 @@ func TestNewClient_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify client was created
 	if client == nil {
@@ -42,7 +50,7 @@ func TestNewClient_CreatesDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify nested directory was created
 	dir := filepath.Dir(dbPath)
@@ -56,7 +64,7 @@ func TestNewClient_InMemoryDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create in-memory client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify client was created
 	if client == nil {
@@ -75,7 +83,7 @@ func TestNewClient_RunsMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify all tables were created
 	expectedTables := []string{
@@ -104,7 +112,7 @@ func TestNewClient_ConnectionPoolSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	sqlDB, err := client.DB.DB()
 	if err != nil {
@@ -128,7 +136,7 @@ func TestNewClient_WALMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	var journalMode string
 	if err := client.DB.Raw("PRAGMA journal_mode").Scan(&journalMode).Error; err != nil {
@@ -162,7 +170,7 @@ func TestMigrate_AllModels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify we can create records in each table
 	tests := []struct {
@@ -196,7 +204,7 @@ func TestCustomMigrations_GeneratedColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Create a card with raw JSON
 	card := &models.Card{
@@ -234,7 +242,7 @@ func TestCustomMigrations_Indexes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify indexes exist
 	expectedIndexes := []string{
@@ -283,14 +291,14 @@ func TestCustomMigrations_DropsLegacyTable(t *testing.T) {
 		t.Fatal("expected legacy table to exist before migration")
 	}
 
-	client.Close()
+	closeClient(t, client)
 
 	// Run migrations again (simulating app restart)
 	client, err = NewClient(dbPath)
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify legacy table was dropped
 	if client.DB.Migrator().HasTable("bulk_cards") {
@@ -307,14 +315,14 @@ func TestCustomMigrations_IdempotentColumnAddition(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	client.Close()
+	closeClient(t, client)
 
 	// Run migrations again (should not error)
 	client, err = NewClient(dbPath)
 	if err != nil {
 		t.Fatalf("failed to run migrations second time: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Verify columns still exist and work
 	card := &models.Card{
@@ -347,7 +355,7 @@ func TestMigrate_Relationships(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Create parent records
 	storage := &models.StorageLocation{Name: "Test Box", StorageType: models.Box}
@@ -429,7 +437,7 @@ func TestMigrate_CascadeDeletes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Enable foreign key constraints (required for ON DELETE CASCADE to work)
 	if err := client.DB.Exec("PRAGMA foreign_keys = ON").Error; err != nil {
@@ -483,7 +491,7 @@ func TestMigrate_SetNullDeletes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	// Enable foreign key constraints (required for ON DELETE SET NULL to work)
 	if err := client.DB.Exec("PRAGMA foreign_keys = ON").Error; err != nil {
@@ -595,7 +603,7 @@ func TestRenameSettingKeys(t *testing.T) {
 	if err := client.DB.Create(&seed).Error; err != nil {
 		t.Fatalf("failed to seed legacy settings: %v", err)
 	}
-	client.Close()
+	closeClient(t, client)
 
 	// Restart twice to prove idempotency.
 	for range 2 {
@@ -603,14 +611,14 @@ func TestRenameSettingKeys(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to re-run migrations: %v", err)
 		}
-		client.Close()
+		closeClient(t, client)
 	}
 
 	client, err = NewClient(dbPath)
 	if err != nil {
 		t.Fatalf("failed to open client: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	tests := []struct {
 		key  string
@@ -717,7 +725,7 @@ func TestMigrate_BackfillStorageSortOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to reopen client second time: %v", err)
 	}
-	defer client.Close()
+	defer closeClient(t, client)
 
 	var afterReopen []models.StorageLocation
 	if err := client.DB.Order("sort_order ASC, id ASC").Find(&afterReopen).Error; err != nil {

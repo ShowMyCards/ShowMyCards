@@ -81,7 +81,7 @@ func NewClient() (*Client, error) {
 		return nil, err
 	}
 
-	return newClientWithAPI(api), nil
+	return newClientWithAPI(api)
 }
 
 // newAPI builds the underlying go-scryfall client with our rate limiter and
@@ -98,11 +98,10 @@ func newAPI(extra ...scryfall.ClientOption) (*scryfall.Client, error) {
 }
 
 // newClientWithAPI creates a client with a specific API implementation (for testing)
-func newClientWithAPI(api ScryfallAPI) *Client {
+func newClientWithAPI(api ScryfallAPI) (*Client, error) {
 	cache := gocache.NewCache().WithMaxSize(10000)
 	if err := cache.StartJanitor(); err != nil {
-		// Expired entries are still evicted on access, so carry on without it.
-		slog.Warn("failed to start card cache janitor", "error", err)
+		return nil, fmt.Errorf("starting cache janitor: %w", err)
 	}
 
 	return &Client{
@@ -111,7 +110,7 @@ func newClientWithAPI(api ScryfallAPI) *Client {
 		manifestHTTPClient: &http.Client{Timeout: ManifestAPITimeout},
 		manifestInterval:   ManifestRequestInterval,
 		retryDelay:         DefaultRateLimitRetryAfter,
-	}
+	}, nil
 }
 
 // Close stops the cache janitor

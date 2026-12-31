@@ -35,7 +35,11 @@ func writeJSONLGzip(t *testing.T, w http.ResponseWriter, cards []scryfall.Card) 
 	t.Helper()
 	w.Header().Set("Content-Type", "application/gzip")
 	gz := gzip.NewWriter(w)
-	defer gz.Close()
+	defer func() {
+		if err := gz.Close(); err != nil {
+			t.Errorf("failed to close gz: %v", err)
+		}
+	}()
 	// json.Encoder.Encode writes a trailing newline after each value, so
 	// encoding cards in sequence yields JSONL. Encode &cards[i] (an
 	// addressable pointer) so scryfall.Date's pointer-receiver MarshalJSON is
@@ -143,7 +147,9 @@ func TestBulkDataService_DownloadAndImport_SuccessfulImport(t *testing.T) {
 		if r.URL.Path == "/bulk-data" {
 			// Return bulk data list
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz"))
+			if err := json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		} else {
 			// Return gzipped JSONL card data
 			writeJSONLGzip(t, w, cards)
@@ -152,7 +158,9 @@ func TestBulkDataService_DownloadAndImport_SuccessfulImport(t *testing.T) {
 	defer server.Close()
 
 	// Set bulk data URL
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 
 	// Create job
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
@@ -203,14 +211,18 @@ func TestBulkDataService_DownloadAndImport_LowFailureRate(t *testing.T) {
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bulk-data" {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz"))
+			if err := json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		} else {
 			writeJSONLGzip(t, w, cards)
 		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -250,14 +262,18 @@ func TestBulkDataService_DownloadAndImport_HighFailureRate(t *testing.T) {
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bulk-data" {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz"))
+			if err := json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		} else {
 			writeJSONLGzip(t, w, cards)
 		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -283,11 +299,15 @@ func TestBulkDataService_DownloadAndImport_ContextCancellation(t *testing.T) {
 	// Create server with delay
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(200 * time.Millisecond)
-		json.NewEncoder(w).Encode([]scryfall.Card{})
+		if err := json.NewEncoder(w).Encode([]scryfall.Card{}); err != nil {
+			t.Errorf("failed to write response: %v", err)
+		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -302,7 +322,9 @@ func TestBulkDataService_DownloadAndImport_ContextCancellation(t *testing.T) {
 func TestBulkDataService_DownloadAndImport_InvalidURL(t *testing.T) {
 	service, jobService, _, _ := setupBulkDataServiceTest(t)
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", "http://invalid-url-that-does-not-exist.example.com")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", "http://invalid-url-that-does-not-exist.example.com"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -326,7 +348,9 @@ func TestBulkDataService_DownloadAndImport_HTTPError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL)
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -345,11 +369,15 @@ func TestBulkDataService_DownloadAndImport_InvalidJSON(t *testing.T) {
 
 	// Server that returns invalid JSON
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("not valid json"))
+		if _, err := w.Write([]byte("not valid json")); err != nil {
+			t.Errorf("failed to write response: %v", err)
+		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL)
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -371,14 +399,20 @@ func TestBulkDataService_DownloadAndImport_InvalidGzip(t *testing.T) {
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bulk-data" {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz"))
+			if err := json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		} else {
-			w.Write([]byte("not gzip data"))
+			if _, err := w.Write([]byte("not gzip data")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -406,11 +440,15 @@ func TestBulkDataService_DownloadAndImport_NoDefaultCardsInList(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(response)
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			t.Errorf("failed to write response: %v", err)
+		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL)
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -435,14 +473,18 @@ func TestBulkDataService_DownloadAndImport_UpdatesSettings(t *testing.T) {
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bulk-data" {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz"))
+			if err := json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		} else {
 			writeJSONLGzip(t, w, cards)
 		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)
@@ -482,14 +524,18 @@ func TestBulkDataService_DownloadAndImport_PreservesExistingData(t *testing.T) {
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bulk-data" {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz"))
+			if err := json.NewEncoder(w).Encode(bulkDataListResponse(server.URL + "/cards.jsonl.gz")); err != nil {
+				t.Errorf("failed to write response: %v", err)
+			}
 		} else {
 			writeJSONLGzip(t, w, cards)
 		}
 	}))
 	defer server.Close()
 
-	service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data")
+	if err := service.settingsService.Set(context.Background(), "bulk_data_url", server.URL+"/bulk-data"); err != nil {
+		t.Fatalf("failed to set bulk_data_url: %v", err)
+	}
 	job, _ := jobService.Create(context.Background(), models.JobTypeBulkDataImport, "{}")
 
 	err := importBulk(t, context.Background(), service, job.ID)

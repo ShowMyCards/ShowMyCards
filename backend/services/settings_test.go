@@ -241,7 +241,9 @@ func TestSettingsService_GetBool_True(t *testing.T) {
 func TestSettingsService_GetBool_False(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
-	service.Set(context.Background(), "test_bool", "false")
+	if err := service.Set(context.Background(), "test_bool", "false"); err != nil {
+		t.Fatalf("failed to set test_bool: %v", err)
+	}
 
 	value := service.GetBool(context.Background(), "test_bool", true)
 	if value {
@@ -252,7 +254,9 @@ func TestSettingsService_GetBool_False(t *testing.T) {
 func TestSettingsService_GetBool_InvalidValue(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
-	service.Set(context.Background(), "test_bool", "not_a_bool")
+	if err := service.Set(context.Background(), "test_bool", "not_a_bool"); err != nil {
+		t.Fatalf("failed to set test_bool: %v", err)
+	}
 
 	value := service.GetBool(context.Background(), "test_bool", true)
 	if !value {
@@ -279,7 +283,9 @@ func TestSettingsService_GetBool_NotFound(t *testing.T) {
 func TestSettingsService_GetInt_Success(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
-	service.Set(context.Background(), "test_int", "42")
+	if err := service.Set(context.Background(), "test_int", "42"); err != nil {
+		t.Fatalf("failed to set test_int: %v", err)
+	}
 
 	value := service.GetInt(context.Background(), "test_int", 0)
 	if value != 42 {
@@ -290,7 +296,9 @@ func TestSettingsService_GetInt_Success(t *testing.T) {
 func TestSettingsService_GetInt_InvalidValue(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
-	service.Set(context.Background(), "test_int", "not_an_int")
+	if err := service.Set(context.Background(), "test_int", "not_an_int"); err != nil {
+		t.Fatalf("failed to set test_int: %v", err)
+	}
 
 	value := service.GetInt(context.Background(), "test_int", 99)
 	if value != 99 {
@@ -310,7 +318,9 @@ func TestSettingsService_GetInt_NotFound(t *testing.T) {
 func TestSettingsService_GetInt_NegativeValue(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
-	service.Set(context.Background(), "test_int", "-50")
+	if err := service.Set(context.Background(), "test_int", "-50"); err != nil {
+		t.Fatalf("failed to set test_int: %v", err)
+	}
 
 	value := service.GetInt(context.Background(), "test_int", 0)
 	if value != -50 {
@@ -324,7 +334,9 @@ func TestSettingsService_GetTime_Success(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
 	now := time.Now()
-	service.SetTime(context.Background(), "test_time", now)
+	if err := service.SetTime(context.Background(), "test_time", now); err != nil {
+		t.Fatalf("failed to set test_time: %v", err)
+	}
 
 	retrieved, err := service.GetTime(context.Background(), "test_time")
 	if err != nil {
@@ -359,7 +371,9 @@ func TestSettingsService_GetTime_EmptyValue(t *testing.T) {
 func TestSettingsService_GetTime_InvalidFormat(t *testing.T) {
 	service, _ := setupSettingsServiceTest(t)
 
-	service.Set(context.Background(), "test_time", "not_a_time")
+	if err := service.Set(context.Background(), "test_time", "not_a_time"); err != nil {
+		t.Fatalf("failed to set test_time: %v", err)
+	}
 
 	_, err := service.GetTime(context.Background(), "test_time")
 	if err == nil {
@@ -409,8 +423,12 @@ func TestSettingsService_SetTime_UpdateExisting(t *testing.T) {
 	time1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	time2 := time.Date(2024, 12, 31, 23, 59, 59, 0, time.UTC)
 
-	service.SetTime(context.Background(), "test_time", time1)
-	service.SetTime(context.Background(), "test_time", time2)
+	if err := service.SetTime(context.Background(), "test_time", time1); err != nil {
+		t.Fatalf("failed to set test_time: %v", err)
+	}
+	if err := service.SetTime(context.Background(), "test_time", time2); err != nil {
+		t.Fatalf("failed to set test_time: %v", err)
+	}
 
 	// Verify only one setting exists
 	var count int64

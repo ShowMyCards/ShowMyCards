@@ -105,7 +105,10 @@ func TestSearch_Success(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	result, err := client.Search(context.Background(), "lightning", 1)
@@ -135,10 +138,13 @@ func TestSearch_Error(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
-	_, err := client.Search(context.Background(), "test", 1)
+	_, err = client.Search(context.Background(), "test", 1)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -161,11 +167,14 @@ func TestSearch_CachesResults(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	// Search to populate cache
-	_, err := client.Search(context.Background(), "test", 1)
+	_, err = client.Search(context.Background(), "test", 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -195,7 +204,10 @@ func TestSearch_Pagination(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	result, err := client.Search(context.Background(), "test", 2)
@@ -226,7 +238,10 @@ func TestSearch_InvalidPage(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	// Page 0 should be normalized to 1
@@ -250,7 +265,10 @@ func TestGetByID_CacheHit(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	ctx := context.Background()
@@ -295,7 +313,10 @@ func TestGetByID_CacheMiss(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	card, err := client.GetByID(context.Background(), "new-id")
@@ -317,10 +338,13 @@ func TestGetByID_Error(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
-	_, err := client.GetByID(context.Background(), "nonexistent")
+	_, err = client.GetByID(context.Background(), "nonexistent")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -340,7 +364,10 @@ func TestGetByID_CachesResult(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	ctx := context.Background()
@@ -367,7 +394,10 @@ func TestGetCollectionByIDs_Empty(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	cards, notFound, err := client.GetCollectionByIDs(context.Background(), nil)
@@ -391,7 +421,10 @@ func TestGetCollectionByIDs_ExceedsMaxBatchSize(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	ids := make([]string, MaxCollectionBatchSize+1)
@@ -399,7 +432,7 @@ func TestGetCollectionByIDs_ExceedsMaxBatchSize(t *testing.T) {
 		ids[i] = "id"
 	}
 
-	_, _, err := client.GetCollectionByIDs(context.Background(), ids)
+	_, _, err = client.GetCollectionByIDs(context.Background(), ids)
 	if err == nil {
 		t.Fatal("expected error for oversized batch")
 	}
@@ -421,7 +454,10 @@ func TestGetCollectionByIDs_SuccessWithNotFound(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	defer client.Close()
 
 	cards, notFound, err := client.GetCollectionByIDs(context.Background(), []string{"id-1", "id-missing"})
@@ -450,7 +486,10 @@ func TestGetCollectionByIDs_RateLimitRetry(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.retryDelay = time.Millisecond
 	defer client.Close()
 
@@ -475,11 +514,14 @@ func TestGetCollectionByIDs_RateLimitExhausted(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.retryDelay = time.Millisecond
 	defer client.Close()
 
-	_, _, err := client.GetCollectionByIDs(context.Background(), []string{"id-1"})
+	_, _, err = client.GetCollectionByIDs(context.Background(), []string{"id-1"})
 	if err == nil {
 		t.Fatal("expected error after exhausting retries")
 	}
@@ -495,14 +537,17 @@ func TestGetCollectionByIDs_ContextCancelledDuringBackoff(t *testing.T) {
 		},
 	}
 
-	client := newClientWithAPI(mock)
+	client, err := newClientWithAPI(mock)
+	if err != nil {
+		t.Fatalf("newClientWithAPI: %v", err)
+	}
 	client.retryDelay = 5 * time.Second
 	defer client.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 
-	_, _, err := client.GetCollectionByIDs(ctx, []string{"id-1"})
+	_, _, err = client.GetCollectionByIDs(ctx, []string{"id-1"})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("expected context.DeadlineExceeded, got %v", err)
 	}

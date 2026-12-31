@@ -153,7 +153,9 @@ func TestScheduler_GetScheduledTasks_DefaultsFromSettings(t *testing.T) {
 func TestScheduler_GetScheduledTasks_Disabled(t *testing.T) {
 	app, settingsService, _ := setupSchedulerTestApp(t)
 
-	settingsService.Set(context.Background(), "data_backup_enabled", "false")
+	if err := settingsService.Set(context.Background(), "data_backup_enabled", "false"); err != nil {
+		t.Fatalf("failed to set data_backup_enabled: %v", err)
+	}
 
 	got := getTasks(t, app)["data_backup"]
 	if got.Enabled {
@@ -167,7 +169,9 @@ func TestScheduler_GetScheduledTasks_Disabled(t *testing.T) {
 func TestScheduler_GetScheduledTasks_CustomTime(t *testing.T) {
 	app, settingsService, _ := setupSchedulerTestApp(t)
 
-	settingsService.Set(context.Background(), "bulk_data_update_time", "05:30")
+	if err := settingsService.Set(context.Background(), "bulk_data_update_time", "05:30"); err != nil {
+		t.Fatalf("failed to set bulk_data_update_time: %v", err)
+	}
 
 	got := getTasks(t, app)["bulk_data_update"]
 	if got.Schedule != "05:30 daily" {
@@ -183,8 +187,12 @@ func TestScheduler_GetScheduledTasks_LastRunAndStatus(t *testing.T) {
 
 	ctx := context.Background()
 	lastRun := time.Now().Add(-time.Hour).Truncate(time.Second)
-	settingsService.SetTime(ctx, "data_backup_last_run", lastRun)
-	settingsService.Set(ctx, "data_backup_last_status", "success")
+	if err := settingsService.SetTime(ctx, "data_backup_last_run", lastRun); err != nil {
+		t.Fatalf("failed to set data_backup_last_run: %v", err)
+	}
+	if err := settingsService.Set(ctx, "data_backup_last_status", "success"); err != nil {
+		t.Fatalf("failed to set data_backup_last_status: %v", err)
+	}
 
 	got := getTasks(t, app)["data_backup"]
 	if got.LastRun == nil || !got.LastRun.Equal(lastRun) {
@@ -203,8 +211,12 @@ func TestScheduler_GetScheduledTasks_WithLastJob(t *testing.T) {
 
 	ctx := context.Background()
 	job, _ := jobService.Create(ctx, models.JobTypeBulkDataImport, "{}")
-	jobService.Start(ctx, job.ID)
-	jobService.Complete(ctx, job.ID)
+	if err := jobService.Start(ctx, job.ID); err != nil {
+		t.Fatalf("failed to start job: %v", err)
+	}
+	if err := jobService.Complete(ctx, job.ID); err != nil {
+		t.Fatalf("failed to complete job: %v", err)
+	}
 
 	got := getTasks(t, app)["bulk_data_update"]
 	if got.JobType == nil || *got.JobType != string(models.JobTypeBulkDataImport) {
@@ -261,7 +273,9 @@ func TestScheduler_RunTask(t *testing.T) {
 
 func TestScheduler_GetScheduledTasks_Extras(t *testing.T) {
 	app, settingsService, _ := setupSchedulerTestApp(t)
-	settingsService.Set(context.Background(), "data_backup_retention_count", "5")
+	if err := settingsService.Set(context.Background(), "data_backup_retention_count", "5"); err != nil {
+		t.Fatalf("failed to set data_backup_retention_count: %v", err)
+	}
 
 	tasks := getTasks(t, app)
 

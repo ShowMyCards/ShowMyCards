@@ -365,7 +365,7 @@ func (s *BulkDataService) downloadBulkDataStream(ctx context.Context, downloadUR
 	if err != nil {
 		return fmt.Errorf("failed to open gzip reader: %w", err)
 	}
-	defer gzReader.Close()
+	defer func() { _ = gzReader.Close() }() // read errors surface through the decoder
 
 	decoder := json.NewDecoder(gzReader)
 

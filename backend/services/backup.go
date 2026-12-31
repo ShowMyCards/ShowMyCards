@@ -81,16 +81,16 @@ func (s *BackupService) CreateBackup(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("create temp backup file: %w", err)
 	}
 	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // no-op once the rename succeeds
+	defer func() { _ = os.Remove(tmpName) }() // fails harmlessly once the rename succeeds
 
 	gz := gzip.NewWriter(tmp)
 	if _, err := gz.Write(jsonData); err != nil {
-		gz.Close()
-		tmp.Close()
+		_ = gz.Close()
+		_ = tmp.Close()
 		return "", fmt.Errorf("write gzip data: %w", err)
 	}
 	if err := gz.Close(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return "", fmt.Errorf("flush gzip data: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
