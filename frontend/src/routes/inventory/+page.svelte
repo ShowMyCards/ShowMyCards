@@ -33,10 +33,14 @@
 		title="Inventory Browser"
 		description="Browse all your cards or explore a storage location">
 		{#snippet actions()}
-			<a href={resolve('inventory/all')} class="btn btn-primary btn-sm"
-				><Grid2x2 class="w-4 h-4" /> All Cards</a>
-			<button class="btn btn-outline btn-sm" onclick={() => (showResortModal = true)}
-				><RefreshCw class="w-4 h-4" /> Re-sort All</button>
+			<a href={resolve('/cards')} class="btn btn-primary btn-sm">
+				<Grid2x2 class="w-4 h-4" />
+				All Cards
+			</a>
+			<button class="btn btn-outline btn-sm" onclick={() => (showResortModal = true)}>
+				<RefreshCw class="w-4 h-4" />
+				Re-sort All
+			</button>
 		{/snippet}
 	</PageHeader>
 
@@ -47,10 +51,12 @@
 	{/if}
 
 	{#if data.locations.length === 0 && data.unassignedCount === 0}
-		<EmptyState message="No inventory found"
-			><a href={resolve('search')} class="btn btn-primary"
-				><Package class="w-4 h-4" /> Search for Cards</a
-			></EmptyState>
+		<EmptyState message="No inventory found">
+			<a href={resolve('/cards?source=catalog')} class="btn btn-primary">
+				<Package class="w-4 h-4" />
+				Search for Cards
+			</a>
+		</EmptyState>
 	{:else}
 		<div class="card bg-base-200 shadow-lg">
 			<div class="card-body p-0">
@@ -73,8 +79,10 @@
 
 							<!-- Browse Button -->
 							<div class="ml-auto">
-								<a href={resolve('inventory/unassigned')} class="btn btn-primary btn-sm"
-									><Grid2x2 class="w-4 h-4" /> Browse</a>
+								<a href={resolve('/cards?location=unassigned')} class="btn btn-primary btn-sm">
+									<Grid2x2 class="w-4 h-4" />
+									Browse
+								</a>
 							</div>
 						</div>
 					{/if}
@@ -103,8 +111,10 @@
 
 							<!-- Browse Button -->
 							<div class="ml-auto">
-								<a href={resolve(`inventory/${location.id}`)} class="btn btn-primary btn-sm"
-									><Grid2x2 class="w-4 h-4" /> Browse</a>
+								<a href={resolve(`/cards?location=${location.id}`)} class="btn btn-primary btn-sm">
+									<Grid2x2 class="w-4 h-4" />
+									Browse
+								</a>
 							</div>
 						</div>
 					{/each}

@@ -13,7 +13,7 @@
 		id: string;
 		message: string;
 		actionLabel: string;
-		path: 'inventory/unassigned' | 'decks' | `decks/${number}` | 'jobs';
+		path: '/cards?location=unassigned' | 'decks' | `decks/${number}` | 'jobs';
 	}
 
 	const rows = $derived.by(() => {
@@ -25,7 +25,7 @@
 				id: 'unassigned',
 				message: `${n.toLocaleString()} unassigned ${n === 1 ? 'card needs' : 'cards need'} a storage location`,
 				actionLabel: 'Review',
-				path: 'inventory/unassigned'
+				path: '/cards?location=unassigned'
 			});
 		}
 

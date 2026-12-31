@@ -39,7 +39,7 @@
 	headingId="dashboard-top-cards-heading"
 	icon={Sparkles}
 	iconClass="text-success"
-	link={{ href: resolve('inventory/all'), label: 'Browse all' }}>
+	link={{ href: resolve('/cards'), label: 'Browse all' }}>
 	{#if cards.length === 0}
 		<p class="py-4 text-sm text-base-content/70">
 			{#if hasInventory}

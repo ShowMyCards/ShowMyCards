@@ -86,12 +86,52 @@ describe('DeckView', () => {
 		];
 
 		await render(DeckView, { ...props, items: localized, view: 'text' });
-		await expect.element(page.getByRole('link', { name: 'Blitzschlag' })).toBeInTheDocument();
+		const link = page.getByRole('link', { name: 'Blitzschlag' });
+		await expect.element(link).toBeInTheDocument();
+		await expect
+			.element(link)
+			.toHaveAttribute('href', '/cards?q=%21%22Lightning+Bolt%22&card=bolt-de');
 		await expect
 			.element(page.getByLabelText('Pinned to M10 #146 · German', { exact: false }))
 			.toBeInTheDocument();
 
 		await render(DeckView, { ...props, items: localized, view: 'grid' });
 		await expect.element(page.getByRole('img', { name: 'Blitzschlag' })).toBeInTheDocument();
+	});
+
+	it('links owned cards to My collection and unowned cards to All cards across all views', async () => {
+		const pair = [
+			makeItem({ id: 10, name: 'Sol Ring', printing_id: 'sol-1', owned: 2 }),
+			makeItem({ id: 11, name: 'Mana Crypt', printing_id: 'crypt-1', owned: 0 })
+		];
+		const ownedHref = '/cards?q=%21%22Sol+Ring%22&card=sol-1';
+		const unownedHref = '/cards?source=catalog&q=%21%22Mana+Crypt%22&card=crypt-1';
+
+		for (const view of ['text', 'grid', 'stacks'] as const) {
+			const screen = await render(DeckView, { ...props, items: pair, view });
+			const hrefs = [...screen.container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+			expect(hrefs).toEqual([unownedHref, ownedHref]);
+			screen.unmount();
+		}
+	});
+
+	it('strips double quotes from card names and omits links when card identity is missing', async () => {
+		const edgeItems = [
+			makeItem({
+				id: 20,
+				name: 'Henzie "Toolbox" Torre',
+				printing_id: 'henzie-1',
+				owned: 1
+			}),
+			makeItem({ id: 21, name: 'Missing Printing', printing_id: '', owned: 1 })
+		];
+
+		await render(DeckView, { ...props, items: edgeItems, view: 'text' });
+		await expect
+			.element(page.getByRole('link', { name: 'Henzie "Toolbox" Torre' }))
+			.toHaveAttribute('href', '/cards?q=Henzie+Toolbox+Torre&card=henzie-1');
+		await expect
+			.element(page.getByRole('link', { name: 'Missing Printing' }))
+			.not.toBeInTheDocument();
 	});
 });

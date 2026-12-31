@@ -61,8 +61,6 @@ type ScryfallAPI interface {
 	GetCardsByIdentifiers(ctx context.Context, identifiers []scryfall.CardIdentifier) (scryfall.GetCardsByIdentifiersResponse, error)
 	ListSets(ctx context.Context) ([]scryfall.Set, error)
 	ListCardSymbols(ctx context.Context) ([]scryfall.CardSymbol, error)
-	AutocompleteCard(ctx context.Context, s string) ([]string, error)
-	GetCardByName(ctx context.Context, name string, exact bool, opts scryfall.GetCardByNameOptions) (scryfall.Card, error)
 }
 
 // Client wraps the Scryfall API client with caching
@@ -196,29 +194,6 @@ func (c *Client) ListSymbols(ctx context.Context) ([]scryfall.CardSymbol, error)
 	defer cancel()
 
 	return c.api.ListCardSymbols(ctx)
-}
-
-// Autocomplete returns card name suggestions for a partial query.
-func (c *Client) Autocomplete(ctx context.Context, query string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, DefaultAPITimeout)
-	defer cancel()
-
-	return c.api.AutocompleteCard(ctx, query)
-}
-
-// FuzzyName returns the name of the card Scryfall's fuzzy name match picks
-// for name. Unlike Autocomplete, which only matches name prefixes, it
-// tolerates typos ("lightnig bolt" → "Lightning Bolt"). It returns Scryfall's
-// not_found error when nothing matches or the name is ambiguous.
-func (c *Client) FuzzyName(ctx context.Context, name string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, DefaultAPITimeout)
-	defer cancel()
-
-	card, err := c.api.GetCardByName(ctx, name, false, scryfall.GetCardByNameOptions{})
-	if err != nil {
-		return "", err
-	}
-	return card.Name, nil
 }
 
 // GetByID retrieves a card by its Scryfall ID.

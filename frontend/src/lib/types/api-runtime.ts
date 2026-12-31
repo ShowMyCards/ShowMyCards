@@ -43,15 +43,21 @@ export interface InventoryCard extends EnhancedCardResult {
 	deck: Generated.DeckAvailability;
 }
 
-// Inventory cards response with runtime-accurate card results
-export interface InventoryCardsResponse extends Omit<Generated.InventoryCardsResponse, 'data'> {
-	data: InventoryCard[];
-}
-
 // Override SearchResponse to use runtime InventoryCard (results carry deck availability)
 export interface SearchResponse extends Omit<Generated.SearchResponse, 'data'> {
 	data: InventoryCard[];
 }
 
+// Collection search results with runtime-accurate card results
+export interface CollectionSearchResponse extends Omit<Generated.CollectionSearchResponse, 'data'> {
+	data: InventoryCard[];
+}
+
 // Re-export other generated types as-is
-export type { CardResult, CardPrices, EvaluateRequest } from './api';
+export type {
+	CardResult,
+	CardPrices,
+	EvaluateRequest,
+	DeckAvailability,
+	QueryErrorResponse
+} from './api';

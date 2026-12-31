@@ -202,7 +202,7 @@ describe('/+page.svelte', () => {
 
 		await expect
 			.element(page.getByRole('link', { name: /Collection\s+120/ }))
-			.toHaveAttribute('href', '/inventory/all');
+			.toHaveAttribute('href', '/cards');
 		await expect
 			.element(page.getByRole('link', { name: /Collection Value/ }))
 			.toHaveAttribute('href', '/inventory');
@@ -251,7 +251,7 @@ describe('/+page.svelte', () => {
 			.toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Review' }))
-			.toHaveAttribute('href', '/inventory/unassigned');
+			.toHaveAttribute('href', '/cards?location=unassigned');
 		await expect
 			.element(page.getByRole('link', { name: 'Open deck' }))
 			.toHaveAttribute('href', '/decks/10');
@@ -324,7 +324,9 @@ describe('/+page.svelte', () => {
 		await expect
 			.element(page.getByRole('heading', { name: 'Get started with ShowMyCards' }))
 			.toBeVisible();
-		await expect.element(page.getByRole('link', { name: /Search Cards/ })).toBeVisible();
+		await expect
+			.element(page.getByRole('link', { name: /Search Cards/ }))
+			.toHaveAttribute('href', '/cards?source=catalog');
 		await expect.element(page.getByRole('link', { name: /Import a List/ })).toBeVisible();
 		await expect.element(page.getByRole('link', { name: /Set Up Storage/ })).toBeVisible();
 		await expect.element(page.getByText('Backup:')).toBeVisible();
@@ -337,7 +339,9 @@ describe('/+page.svelte', () => {
 		await render(Page, { data: makePageData(dash) });
 
 		await expect.element(page.getByText(/Your storage is ready/)).toBeVisible();
-		await expect.element(page.getByRole('link', { name: /Search Cards/ })).toBeVisible();
+		await expect
+			.element(page.getByRole('link', { name: /Search Cards/ }))
+			.toHaveAttribute('href', '/cards?source=catalog');
 		expect(page.getByRole('link', { name: /Set Up Storage/ }).elements()).toHaveLength(0);
 	});
 

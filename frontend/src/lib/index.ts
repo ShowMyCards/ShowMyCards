@@ -7,9 +7,6 @@ export { TIMEOUTS, SCRYFALL_LANGUAGES } from './constants';
 
 // Stores
 export { notifications } from './stores/notifications.svelte';
-export { keyboard } from './stores/keyboard.svelte';
-export type { CardActions } from './stores/keyboard.svelte';
-export { selection } from './stores/selection.svelte';
 export { currency } from './stores/currency.svelte';
 export type { Currency } from './stores/currency.svelte';
 
@@ -30,7 +27,6 @@ export { useStorageReorder } from './composables/useStorageReorder.svelte';
 export { usePersistedViewMode } from './composables/usePersistedViewMode.svelte';
 
 // Components
-export { default as CardResultCard } from './components/CardResultCard.svelte';
 export { default as Lozenge } from './components/Lozenge.svelte';
 export { default as Notification } from './components/Notification.svelte';
 export { default as NotificationContainer } from './components/NotificationContainer.svelte';
@@ -67,13 +63,7 @@ export { default as ListCardTable } from './components/ListCardTable.svelte';
 export { default as ListSearchResults } from './components/ListSearchResults.svelte';
 export { default as StorageLocationRow } from './components/StorageLocationRow.svelte';
 export { default as StorageLocationDropdown } from './components/StorageLocationDropdown.svelte';
-export { default as KeyboardShortcutsHelp } from './components/KeyboardShortcutsHelp.svelte';
-export { default as BulkActionsBar } from './components/BulkActionsBar.svelte';
-export { default as SplitMoveModal } from './components/SplitMoveModal.svelte';
-export { default as InventoryBrowser } from './components/InventoryBrowser.svelte';
 export { default as ResortModal } from './components/ResortModal.svelte';
-export { default as PrintingConflictModal } from './components/PrintingConflictModal.svelte';
-export { default as SearchBuilderModal } from './components/SearchBuilderModal.svelte';
 export { default as SetCombobox } from './components/SetCombobox.svelte';
 export { default as CardImage } from './components/CardImage.svelte';
 export { default as CardPreview } from './components/CardPreview.svelte';
@@ -122,8 +112,10 @@ export type {
 	EvaluateResponse,
 	EvaluateRequest,
 	StorageLocationWithCount,
-	InventoryCardsResponse,
-	InventoryCard
+	InventoryCard,
+	DeckAvailability,
+	CollectionSearchResponse,
+	QueryErrorResponse
 } from './types/api-runtime';
 
 // Re-export list-related API types
@@ -145,10 +137,11 @@ export type {
 	DeckItemsResponse,
 	CreateDeckItemRequest,
 	DeckCardUsage,
+	FormatLegality,
 	SharedCard,
-	AllocationConflict,
-	FormatLegality
+	AllocationConflict
 } from './types/api';
+export { LegalityFormatCount } from './types/api';
 
 // Re-export local card-resolution API types
 export type { ResolveResult } from './types/api';
@@ -179,7 +172,6 @@ export { getDisplayName } from './utils/card-name';
 export { sortCardsBySetAndCollector } from './utils/sort-cards';
 export { compareStorageLocations } from './utils/sort-storage';
 export { groupCardsByTreatment } from './utils/search-results';
-export { audio } from './utils/audio';
 export { getActionError } from './utils/form-actions';
 export { scryfallImageUrl } from './utils/scryfall-image';
 export { ZONE_LABELS, PICKABLE_ZONES, zonesLabel } from './utils/deck-zones';

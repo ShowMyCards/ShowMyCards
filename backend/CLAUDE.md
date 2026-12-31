@@ -215,9 +215,6 @@ Go types are mapped to TypeScript as follows:
 - `DELETE /api/inventory/:id` - Delete inventory item
 - `POST /api/inventory/:id/split-move` - Move `quantity` copies of a stack to `storage_location_id`
   (absent = unassigned); the source stack and the destination stack each end up as a single row
-- `GET /api/inventory/cards` - List inventory as enhanced card results with Scryfall data
-  - Query params: `page`, `page_size`, `storage_location_id`
-- `GET /api/inventory/by-oracle/:oracle_id` - Get all printings of a card by oracle ID
 - `GET /api/inventory/search` - Search owned printings with Scryfall syntax, evaluated locally
   (package `cardquery`); every match in one response, newest first unless `order:`
   - Query params: `q`, `storage_location_id` (or "null" for unassigned; absent = everything)
@@ -453,9 +450,6 @@ These types are exported to TypeScript via tygo and used in API responses.
 
 - **InventoryCard** - EnhancedCardResult + `deck` (DeckAvailability), the shape of search and collection-search results
 - **DeckAvailability** - Copies owned, decked and free for decks, plus `printings` (free copies per owned printing)
-- **InventoryCardsResponse** - Paginated card results with inventory data
-- **ExistingPrintingInfo** - Info about a printing in inventory (scryfall_id, treatment, quantity, location)
-- **ByOracleResponse** - All printings of a card by oracle ID with unique locations
 - **AutoLocationResponse** - The storage location the sorting rules would pick (`storage_location` is
   untyped in the generated TypeScript: `tygo.yaml` has no mapping for `models.StorageLocation`)
 - **SplitMoveRequest/Response** - Moving part of a stack

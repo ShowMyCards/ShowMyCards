@@ -27,8 +27,6 @@ var languageClauseRegExp = regexp.MustCompile(`(?i)(^|\s)[-!]?(l|lang|language):
 type cardSource interface {
 	SearchWithOptions(ctx context.Context, query string, opts scryfall.SearchOptions) (scryfall.SearchResult, error)
 	GetByID(ctx context.Context, id string) (goscryfall.Card, error)
-	Autocomplete(ctx context.Context, query string) ([]string, error)
-	FuzzyName(ctx context.Context, name string) (string, error)
 }
 
 // SearchHandler handles card search endpoints
@@ -347,48 +345,6 @@ func buildOracleInventoryData(cardID string, oracleInventory []models.Inventory)
 		}
 	}
 	return inventoryData
-}
-
-// AutocompleteResponse represents card name autocomplete suggestions
-// tygo:export
-type AutocompleteResponse struct {
-	Suggestions []string `json:"suggestions"`
-}
-
-// Autocomplete returns card name autocomplete suggestions from Scryfall
-func (h *SearchHandler) Autocomplete(c fiber.Ctx) error {
-	query := c.Query("q")
-
-	if query == "" || len(query) < 2 {
-		return c.JSON(AutocompleteResponse{Suggestions: []string{}})
-	}
-
-	result, err := h.client.Autocomplete(c.RequestCtx(), query)
-	if err != nil {
-		slog.Warn("autocomplete failed", "component", "search", "error", err)
-		return c.JSON(AutocompleteResponse{Suggestions: []string{}})
-	}
-
-	// Autocomplete only matches name prefixes, so a typo ("lightnig bolt")
-	// yields nothing. Fall back to Scryfall's typo-tolerant fuzzy name match.
-	if len(result) == 0 {
-		name, err := h.client.FuzzyName(c.RequestCtx(), query)
-		if err != nil || name == "" {
-			// Usually not_found: no match, an ambiguous name, or a query that
-			// isn't a card name at all. No suggestion is the right answer.
-			slog.Debug("fuzzy name lookup found no suggestion", "component", "search", "error", err)
-			return c.JSON(AutocompleteResponse{Suggestions: []string{}})
-		}
-		result = []string{name}
-	}
-
-	// Limit to 5 suggestions
-	suggestions := result
-	if len(suggestions) > 5 {
-		suggestions = suggestions[:5]
-	}
-
-	return c.JSON(AutocompleteResponse{Suggestions: suggestions})
 }
 
 // nonNilStrings returns s, or an empty slice when s is nil, so it encodes as

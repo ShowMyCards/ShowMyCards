@@ -27,7 +27,7 @@ ShowMyCards/
 │   │   │   ├── +layout.svelte      # Root layout with navigation
 │   │   │   ├── +page.svelte        # Home/dashboard page
 │   │   │   ├── +error.svelte       # Error page
-│   │   │   ├── search/             # Card search
+│   │   │   ├── cards/              # Cards page (search all cards and the collection) + card detail
 │   │   │   ├── storage/            # Storage locations
 │   │   │   ├── inventory/          # Card inventory
 │   │   │   ├── lists/              # Card lists (wishlists, decks)
@@ -397,6 +397,26 @@ const treatments = getAvailableTreatments(card.finishes, card.frame_effects);
 
 **Supported style effects:** `inverted`, `showcase`, `extendedart`, `shatteredglass`
 
+### The Cards Page (`/cards`)
+
+`/cards` is the one place to browse, search and manage cards. It replaced `/search`
+and the `/inventory/*` browsing pages; `/inventory` remains as the storage overview
+and links into `/cards?location=…`.
+
+- **URL state:** `source` (`catalog` = All cards via Scryfall; absent = My collection),
+  `location` (a location id or `unassigned`; absent = everywhere), `q` (Scryfall syntax),
+  `lang`, `sort` and `card` (the printing open in `CardPanel`). Link to the page with
+  these rather than adding new routes.
+- **Loading:** `routes/cards/+page.server.ts` runs My collection queries on the backend's
+  local engine (`/api/inventory/search`) and All cards on `/api/search`.
+- **Components** live in `lib/components/cards/`. Keep decisions that change real data
+  in the plain `.ts` helpers (`stacks.ts`, `owned.ts`, `writes.ts`) where they are unit
+  tested, and keep the `.svelte` files presentational. `CardsView`
+  (`view.svelte.ts`) owns view state; `live.svelte.ts` holds data re-read after this
+  session's writes until the next server load.
+- **Writes** go through `writes.ts` (`inventoryApi` → relative `/api/...`). Adds use
+  `merge: true`, so new copies join an existing stack instead of creating a row.
+
 ## Design Patterns
 
 ### Page Structure
@@ -521,6 +541,7 @@ Key models available as TypeScript types:
 - **CardPrices** - Price data (USD, EUR, foil variants)
 - **ListSummary** - List with completion statistics
 - **EnrichedListItem** - List item with card data (name, set, price)
-- **InventoryCardsResponse** - Paginated inventory with card data
+- **InventoryCard** - Card result with inventory data and deck availability (search results)
+- **CollectionSearchResponse** - Owned printings matching a collection search
 - **BatchMoveRequest/Response** - Batch operations
 - **ResortResponse** - Re-sorting results with movements
