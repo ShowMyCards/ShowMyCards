@@ -31,7 +31,7 @@
 
 		<div class="grid grid-cols-1 gap-3 {hasStorage ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
 			<a
-				href={resolve('search')}
+				href={resolve('/cards?source=catalog')}
 				class="card bg-base-100 border border-base-300 hover:border-primary/50 hover:shadow-sm transition-all">
 				<div class="card-body p-4 gap-1.5">
 					<div class="flex items-center gap-2 font-semibold text-sm">

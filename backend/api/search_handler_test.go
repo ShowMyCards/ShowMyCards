@@ -31,14 +31,6 @@ func (f fakeCardSource) GetByID(context.Context, string) (goscryfall.Card, error
 	return goscryfall.Card{}, errors.New("not used")
 }
 
-func (f fakeCardSource) Autocomplete(context.Context, string) ([]string, error) {
-	return nil, errors.New("not used")
-}
-
-func (f fakeCardSource) FuzzyName(context.Context, string) (string, error) {
-	return "", errors.New("not used")
-}
-
 func scryfallFixture(t *testing.T, f searchFixture) goscryfall.Card {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "cardquery", "testdata", f.file+".json"))

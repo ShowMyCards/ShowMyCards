@@ -55,7 +55,6 @@ type mockAPI struct {
 	searchFunc                func(ctx context.Context, query string, opts scryfall.SearchCardsOptions) (scryfall.CardListResponse, error)
 	getCardFunc               func(ctx context.Context, id string) (scryfall.Card, error)
 	getCardsByIdentifiersFunc func(ctx context.Context, identifiers []scryfall.CardIdentifier) (scryfall.GetCardsByIdentifiersResponse, error)
-	getCardByNameFunc         func(ctx context.Context, name string, exact bool) (scryfall.Card, error)
 }
 
 func (m *mockAPI) SearchCards(ctx context.Context, query string, opts scryfall.SearchCardsOptions) (scryfall.CardListResponse, error) {
@@ -85,17 +84,6 @@ func (m *mockAPI) ListSets(ctx context.Context) ([]scryfall.Set, error) {
 
 func (m *mockAPI) ListCardSymbols(ctx context.Context) ([]scryfall.CardSymbol, error) {
 	return nil, nil
-}
-
-func (m *mockAPI) AutocompleteCard(ctx context.Context, s string) ([]string, error) {
-	return nil, nil
-}
-
-func (m *mockAPI) GetCardByName(ctx context.Context, name string, exact bool, opts scryfall.GetCardByNameOptions) (scryfall.Card, error) {
-	if m.getCardByNameFunc != nil {
-		return m.getCardByNameFunc(ctx, name, exact)
-	}
-	return scryfall.Card{}, nil
 }
 
 func TestSearch_Success(t *testing.T) {
@@ -517,28 +505,5 @@ func TestGetCollectionByIDs_ContextCancelledDuringBackoff(t *testing.T) {
 	_, _, err := client.GetCollectionByIDs(ctx, []string{"id-1"})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("expected context.DeadlineExceeded, got %v", err)
-	}
-}
-
-func TestFuzzyName(t *testing.T) {
-	var gotName string
-	var gotExact bool
-	mock := &mockAPI{
-		getCardByNameFunc: func(_ context.Context, name string, exact bool) (scryfall.Card, error) {
-			gotName, gotExact = name, exact
-			return scryfall.Card{ID: "bolt", Name: "Lightning Bolt"}, nil
-		},
-	}
-	client := newClientWithAPI(mock)
-
-	name, err := client.FuzzyName(context.Background(), "lightnig bolt")
-	if err != nil {
-		t.Fatalf("FuzzyName: %v", err)
-	}
-	if name != "Lightning Bolt" {
-		t.Errorf("name = %q, want %q", name, "Lightning Bolt")
-	}
-	if gotName != "lightnig bolt" || gotExact {
-		t.Errorf("GetCardByName(%q, exact=%v), want (%q, exact=false)", gotName, gotExact, "lightnig bolt")
 	}
 }

@@ -5,11 +5,9 @@ import (
 	"backend/rules"
 	"backend/services"
 	"backend/utils"
-	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 
 	scryfall "github.com/BlueMonday/go-scryfall"
 	"github.com/gofiber/fiber/v3"
@@ -424,16 +422,6 @@ type InventoryCard struct {
 	Deck               DeckAvailability `json:"deck"`
 }
 
-// InventoryCardsResponse represents paginated card results with inventory data
-// tygo:export
-type InventoryCardsResponse struct {
-	Data       []InventoryCard `json:"data"`
-	Page       int             `json:"page"`
-	PageSize   int             `json:"page_size"`
-	TotalCards int             `json:"total_cards"`
-	TotalPages int             `json:"total_pages"`
-}
-
 // buildEnhancedCardResult creates an EnhancedCardResult from a Scryfall card and inventory items.
 // It extracts prices, images, and converts enum types to strings for JSON serialization.
 func buildEnhancedCardResult(scryfallCard scryfall.Card, inventoryItems []models.Inventory) EnhancedCardResult {
@@ -451,193 +439,6 @@ func buildEnhancedCardResult(scryfallCard scryfall.Card, inventoryItems []models
 		CardResult: cardResult,
 		Inventory:  inventoryData,
 	}
-}
-
-// ListAsCards returns inventory items as enhanced card results (like search)
-func (h *InventoryHandler) ListAsCards(c fiber.Ctx) error {
-	// Parse query params (using smaller max page size for card results)
-	params := utils.ParsePaginationParams(c, utils.DefaultPageSize, DefaultCardsPageSize)
-
-	locationID := c.Query("storage_location_id")
-	deckAvailable := c.Query("deck_available") == "true"
-
-	// Per-Oracle deck availability (owned / decked / free) enriches every card and
-	// powers the "available for deck building" filter.
-	availability, err := h.allocation.ComputeAvailability(c.RequestCtx())
-	if err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to compute deck availability", "allocation service failed", err)
-	}
-
-	// Build query
-	query := h.db.WithContext(c.RequestCtx()).Model(&models.Inventory{})
-	if locationID == "null" {
-		query = query.Where("storage_location_id IS NULL")
-	} else if locationID != "" {
-		if err := utils.ValidateNumericParam(locationID, "storage_location_id"); err != nil {
-			return utils.ReturnError(c, fiber.StatusBadRequest, err.Error())
-		}
-		query = query.Where("storage_location_id = ?", locationID)
-	}
-
-	// Constrain to Oracles with at least one free copy when the filter is on. An
-	// empty set yields an empty IN clause (no rows), i.e. "every copy is decked".
-	if deckAvailable {
-		freeOracleIDs := make([]string, 0, len(availability.Oracle))
-		for oracleID, oa := range availability.Oracle {
-			if oa.Free >= 1 {
-				freeOracleIDs = append(freeOracleIDs, oracleID)
-			}
-		}
-		query = query.Where("oracle_id IN ?", freeOracleIDs)
-	}
-
-	// Count total
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to count inventory items", "count query failed", err)
-	}
-
-	// Get paginated inventory items
-	var inventoryItems []models.Inventory
-	offset := utils.CalculateOffset(params.Page, params.PageSize)
-	if err := query.
-		Preload("StorageLocation").
-		// id breaks created_at ties (bulk imports share timestamps) so offset
-		// pagination is deterministic and no row is skipped or repeated across pages.
-		Order("created_at DESC, id DESC").
-		Limit(params.PageSize).
-		Offset(offset).
-		Find(&inventoryItems).Error; err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to fetch inventory items", "database query failed", err)
-	}
-
-	// Group by Scryfall ID to fetch card data
-	scryfallIDs := make([]string, 0)
-	inventoryMap := make(map[string][]models.Inventory)
-
-	for _, item := range inventoryItems {
-		if _, exists := inventoryMap[item.ScryfallID]; !exists {
-			scryfallIDs = append(scryfallIDs, item.ScryfallID)
-		}
-		inventoryMap[item.ScryfallID] = append(inventoryMap[item.ScryfallID], item)
-	}
-
-	// Fetch and parse card data
-	scryfallCardMap, err := models.GetScryfallCardsByIDs(h.db.WithContext(c.RequestCtx()), scryfallIDs)
-	if err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to fetch card data", "cards query failed", err)
-	}
-
-	// Build enhanced card results using card data
-	enhancedResults := make([]EnhancedCardResult, 0, len(scryfallIDs))
-	for _, scryfallID := range scryfallIDs {
-		scryfallCard, found := scryfallCardMap[scryfallID]
-		if !found {
-			continue
-		}
-
-		enhancedCard := buildEnhancedCardResult(scryfallCard, inventoryMap[scryfallID])
-		enhancedResults = append(enhancedResults, enhancedCard)
-	}
-
-	// Back-fill prices for non-English printings from their English counterpart.
-	ptrs := make([]*CardResult, len(enhancedResults))
-	for i := range enhancedResults {
-		ptrs[i] = &enhancedResults[i].CardResult
-	}
-	BackfillEnglishPrices(h.db.WithContext(c.RequestCtx()), ptrs)
-
-	// Attach per-Oracle deck availability (owned / decked / free) to every card.
-	cards := make([]InventoryCard, len(enhancedResults))
-	for i := range enhancedResults {
-		cards[i] = InventoryCard{
-			EnhancedCardResult: enhancedResults[i],
-			Deck:               deckAvailability(availability, enhancedResults[i].OracleID),
-		}
-	}
-
-	// Calculate total pages
-	totalPages := utils.CalculateTotalPages(total, params.PageSize)
-
-	return c.JSON(InventoryCardsResponse{
-		Data:       cards,
-		Page:       params.Page,
-		PageSize:   params.PageSize,
-		TotalCards: int(total),
-		TotalPages: totalPages,
-	})
-}
-
-// ExistingPrintingInfo represents info about an existing printing in inventory
-// tygo:export
-type ExistingPrintingInfo struct {
-	ScryfallID      string                  `json:"scryfall_id"`
-	Treatment       string                  `json:"treatment"`
-	Quantity        int                     `json:"quantity"`
-	StorageLocation *models.StorageLocation `json:"storage_location,omitempty"`
-}
-
-// ByOracleResponse represents the response for checking existing printings
-// tygo:export
-type ByOracleResponse struct {
-	OracleID  string                   `json:"oracle_id"`
-	Printings []ExistingPrintingInfo   `json:"printings"`
-	Locations []models.StorageLocation `json:"locations"` // Unique locations where this card exists
-}
-
-// ByOracle returns inventory items for a given oracle ID
-func (h *InventoryHandler) ByOracle(c fiber.Ctx) error {
-	oracleID := c.Params("oracle_id")
-	if oracleID == "" {
-		return utils.ReturnError(c, fiber.StatusBadRequest, "oracle_id is required")
-	}
-
-	var items []models.Inventory
-	if err := h.db.WithContext(c.RequestCtx()).Preload("StorageLocation").
-		Where("oracle_id = ?", oracleID).
-		Find(&items).Error; err != nil {
-		return utils.LogAndReturnError(c, fiber.StatusInternalServerError,
-			"Failed to fetch inventory items", "database query failed", err)
-	}
-
-	// Build response with printings and unique locations
-	printings := make([]ExistingPrintingInfo, 0, len(items))
-	locationMap := make(map[uint]models.StorageLocation)
-
-	for _, item := range items {
-		printings = append(printings, ExistingPrintingInfo{
-			ScryfallID:      item.ScryfallID,
-			Treatment:       item.Treatment,
-			Quantity:        item.Quantity,
-			StorageLocation: item.StorageLocation,
-		})
-
-		if item.StorageLocation != nil {
-			locationMap[item.StorageLocation.ID] = *item.StorageLocation
-		}
-	}
-
-	// Convert location map to slice in manual sort order
-	locations := make([]models.StorageLocation, 0, len(locationMap))
-	for _, loc := range locationMap {
-		locations = append(locations, loc)
-	}
-	slices.SortFunc(locations, func(a, b models.StorageLocation) int {
-		if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.ID, b.ID)
-	})
-
-	return c.JSON(ByOracleResponse{
-		OracleID:  oracleID,
-		Printings: printings,
-		Locations: locations,
-	})
 }
 
 // GetUnassignedCount returns the count of inventory items without a storage location

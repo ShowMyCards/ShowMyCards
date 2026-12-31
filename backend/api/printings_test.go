@@ -51,14 +51,6 @@ func (p *printingsCardSource) GetByID(_ context.Context, id string) (goscryfall.
 	return goscryfall.Card{}, errors.New("not found")
 }
 
-func (p *printingsCardSource) Autocomplete(context.Context, string) ([]string, error) {
-	return nil, nil
-}
-
-func (p *printingsCardSource) FuzzyName(context.Context, string) (string, error) {
-	return "", errors.New("not implemented")
-}
-
 func setupPrintingsTest(t *testing.T, source cardSource) (*collectionSearchSetup, *services.SettingsService) {
 	t.Helper()
 	s := setupCollectionSearch(t)

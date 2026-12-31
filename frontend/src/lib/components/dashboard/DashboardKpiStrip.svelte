@@ -45,7 +45,7 @@
 			value: stats.total_inventory_cards.toLocaleString(),
 			subtitle: `${stats.unique_cards.toLocaleString()} unique ${stats.unique_cards === 1 ? 'card' : 'cards'}`,
 			valueClass: 'text-primary',
-			path: 'inventory/all' as const
+			path: '/cards' as const
 		},
 		{
 			title: 'Collection Value',

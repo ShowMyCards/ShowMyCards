@@ -1,7 +1,7 @@
-import type { CardPrices, EnhancedCardResult } from '#lib';
+import type { CardPrices } from '#lib';
 import type { Currency } from '#lib/stores/currency.svelte.ts';
 
-/** Select the same treatment price for display and sorting. */
+/** The price shown for a treatment in the chosen currency. */
 export function getTreatmentPrice(
 	prices: CardPrices,
 	treatment: string,
@@ -13,36 +13,42 @@ export function getTreatmentPrice(
 	return currency === 'eur' ? prices.eur : prices.usd;
 }
 
-/** Highest known unit price among treatments owned for this printing, independent of quantity. */
-export function getInventoryUnitPrice(
-	card: EnhancedCardResult,
+function toNumber(raw: string | undefined): number | undefined {
+	if (!raw?.trim()) return undefined;
+	const price = Number(raw);
+	return Number.isFinite(price) && price >= 0 ? price : undefined;
+}
+
+/**
+ * A printing's price as Scryfall sorts by it: nonfoil, else foil, else etched
+ * (EUR has no etched price). Used where nothing is owned, e.g. All cards.
+ */
+export function printingPrice(prices: CardPrices, currency: Currency): number | undefined {
+	const candidates =
+		currency === 'eur'
+			? [prices.eur, prices.eur_foil]
+			: [prices.usd, prices.usd_foil, prices.usd_etched];
+	for (const raw of candidates) {
+		const price = toNumber(raw);
+		if (price !== undefined) return price;
+	}
+	return undefined;
+}
+
+/**
+ * The highest price among the owned finishes, so a foil copy counts as foil.
+ * Mirrors the collection search's price (backend `cardquery`), which sorts and
+ * filters by the same number. Undefined when no owned finish has a price.
+ */
+export function highestOwnedPrice(
+	prices: CardPrices,
+	finishes: Iterable<string>,
 	currency: Currency
 ): number | undefined {
 	let highest: number | undefined;
-	for (const item of card.inventory.this_printing) {
-		if (item.quantity <= 0) continue;
-		const raw = getTreatmentPrice(card.prices, item.treatment || 'nonfoil', currency);
-		if (!raw?.trim()) continue;
-		const price = Number(raw);
-		if (Number.isFinite(price) && price >= 0 && (highest === undefined || price > highest)) {
-			highest = price;
-		}
+	for (const finish of finishes) {
+		const price = toNumber(getTreatmentPrice(prices, finish, currency));
+		if (price !== undefined && (highest === undefined || price > highest)) highest = price;
 	}
 	return highest;
-}
-
-/** Sort numerically, keeping unavailable prices last and ties in their original order. */
-export function sortInventoryCardsByPrice<T extends EnhancedCardResult>(
-	cards: T[],
-	currency: Currency,
-	direction: 'asc' | 'desc'
-): T[] {
-	return cards
-		.map((card) => ({ card, price: getInventoryUnitPrice(card, currency) }))
-		.sort((a, b) => {
-			if (a.price === undefined) return b.price === undefined ? 0 : 1;
-			if (b.price === undefined) return -1;
-			return direction === 'asc' ? a.price - b.price : b.price - a.price;
-		})
-		.map(({ card }) => card);
 }

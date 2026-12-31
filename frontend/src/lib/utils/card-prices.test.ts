@@ -1,74 +1,52 @@
 import { describe, expect, it } from 'vitest';
-import { inventoryCard, inventoryItem } from '#lib/test/fixtures/inventory.ts';
-import { getInventoryUnitPrice, sortInventoryCardsByPrice } from './card-prices';
+import { highestOwnedPrice, printingPrice } from './card-prices';
 
-describe('inventory prices', () => {
-	it('uses the highest owned treatment price rather than total stack value or an unowned finish', () => {
-		const card = inventoryCard(
-			'one',
-			[inventoryItem(1, { quantity: 100 }), inventoryItem(2, { treatment: 'foil' })],
-			{ prices: { usd: '2.00', usd_foil: '9.00', usd_etched: '50.00' } }
-		);
+const prices = {
+	usd: '1.00',
+	usd_foil: '5.00',
+	usd_etched: '9.00',
+	eur: '0.80',
+	eur_foil: '4.00',
+	tix: '0.10'
+};
 
-		expect(getInventoryUnitPrice(card, 'usd')).toBe(9);
+describe('printingPrice', () => {
+	it('uses the nonfoil price first', () => {
+		expect(printingPrice(prices, 'usd')).toBe(1);
+		expect(printingPrice(prices, 'eur')).toBe(0.8);
 	});
 
-	it('uses the selected currency and existing etched price mapping', () => {
-		const card = inventoryCard('one', [inventoryItem(1, { treatment: 'etched' })], {
-			prices: { usd: '1.00', usd_etched: '12.00', eur: '0.50', eur_foil: '7.00' }
-		});
-		expect(getInventoryUnitPrice(card, 'usd')).toBe(12);
-		expect(getInventoryUnitPrice(card, 'eur')).toBe(7);
+	it('falls back to foil, then etched', () => {
+		expect(printingPrice({ usd_foil: '4.61', eur_foil: '7.68' }, 'usd')).toBe(4.61);
+		expect(printingPrice({ usd_foil: '4.61', eur_foil: '7.68' }, 'eur')).toBe(7.68);
+		expect(printingPrice({ usd_etched: '3.20' }, 'usd')).toBe(3.2);
 	});
 
-	it('keeps a missing currency price unavailable rather than mixing currencies', () => {
-		const card = inventoryCard('one', [inventoryItem(1)], { prices: { usd: '10.00' } });
-		expect(getInventoryUnitPrice(card, 'eur')).toBeUndefined();
+	it('is undefined without a price', () => {
+		expect(printingPrice({}, 'usd')).toBeUndefined();
+		expect(printingPrice({ usd: '', eur: ' ' }, 'eur')).toBeUndefined();
+	});
+});
+
+describe('highestOwnedPrice', () => {
+	it.each([
+		[['nonfoil'], 'usd', 1],
+		[['normal'], 'eur', 0.8],
+		[['foil'], 'usd', 5],
+		[['nonfoil', 'foil'], 'eur', 4],
+		[['etched'], 'usd', 9],
+		// No EUR etched price: etched uses EUR foil
+		[['etched'], 'eur', 4],
+		[['foil', 'etched'], 'usd', 9]
+	] as const)('prices %j in %s at %d', (finishes, currency, want) => {
+		expect(highestOwnedPrice(prices, finishes, currency)).toBe(want);
 	});
 
-	it.each([undefined, '', ' ', 'invalid', '-1.00', 'Infinity'])(
-		'treats %s as unavailable pricing',
-		(usd) => {
-			const card = inventoryCard('one', [inventoryItem(1)], { prices: { usd } });
-			expect(getInventoryUnitPrice(card, 'usd')).toBeUndefined();
-		}
-	);
-
-	it('ignores rows without owned copies and accepts a zero price', () => {
-		const card = inventoryCard(
-			'one',
-			[
-				inventoryItem(1, { treatment: '', quantity: 1 }),
-				inventoryItem(2, { treatment: 'foil', quantity: 0 })
-			],
-			{ prices: { usd: '0.00', usd_foil: '50.00' } }
-		);
-		expect(getInventoryUnitPrice(card, 'usd')).toBe(0);
+	it("doesn't borrow another finish's price", () => {
+		expect(highestOwnedPrice({ usd_foil: '5.00' }, ['nonfoil'], 'usd')).toBeUndefined();
 	});
 
-	it('sorts numerically in both directions, keeps ties stable and unknown prices last', () => {
-		const cards = [
-			inventoryCard('unknown', [inventoryItem(1)], { prices: {} }),
-			inventoryCard('two', [inventoryItem(2)], { prices: { usd: '2.00' } }),
-			inventoryCard('ten', [inventoryItem(3)], { prices: { usd: '10.00' } }),
-			inventoryCard('two-again', [inventoryItem(4)], { prices: { usd: '2.00' } }),
-			inventoryCard('zero', [inventoryItem(5)], { prices: { usd: '0.00' } })
-		];
-
-		expect(sortInventoryCardsByPrice(cards, 'usd', 'desc').map((card) => card.id)).toEqual([
-			'ten',
-			'two',
-			'two-again',
-			'zero',
-			'unknown'
-		]);
-		expect(sortInventoryCardsByPrice(cards, 'usd', 'asc').map((card) => card.id)).toEqual([
-			'zero',
-			'two',
-			'two-again',
-			'ten',
-			'unknown'
-		]);
-		expect(cards.map((card) => card.id)).toEqual(['unknown', 'two', 'ten', 'two-again', 'zero']);
+	it('is undefined without owned finishes', () => {
+		expect(highestOwnedPrice(prices, [], 'usd')).toBeUndefined();
 	});
 });

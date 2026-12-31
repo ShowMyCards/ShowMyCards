@@ -179,7 +179,7 @@
 				<ChevronDown class="w-4 h-4" />
 			</button>
 			<a
-				href={resolve(`inventory/${location.id}`)}
+				href={resolve(`/cards?location=${location.id}`)}
 				class="btn bg-base-100 btn-sm"
 				title="Browse cards in this location">
 				<Grid2x2 class="w-4 h-4" />

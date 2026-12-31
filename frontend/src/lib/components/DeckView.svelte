@@ -57,8 +57,20 @@
 		return `Pinned to ${printing}; other printings don't count for this slot`;
 	}
 
-	function cardHref(item: EnrichedDeckItem): string | undefined {
-		return item.printing_id ? resolve(`cards/${item.printing_id}`) : undefined;
+	function cardQuery(name: string): string {
+		// cardquery's quoted string reader does not support escaped quotes; fall back
+		// to unquoted words for the few card names containing `"`.
+		return name.includes('"') ? name.replaceAll('"', '') : `!"${name}"`;
+	}
+
+	function cardSearchParams(item: EnrichedDeckItem): string | undefined {
+		if (!item.printing_id || !item.name) return undefined;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- one-off URL builder, not state
+		const params = new URLSearchParams();
+		if (item.owned === 0) params.set('source', 'catalog');
+		params.set('q', cardQuery(item.name));
+		params.set('card', item.printing_id);
+		return params.toString();
 	}
 </script>
 
@@ -79,11 +91,10 @@
 {/snippet}
 
 {#snippet visualCard(item: EnrichedDeckItem)}
-	{@const href = cardHref(item)}
-	{#if href}
-		<a
-			href={resolve(`cards/${item.printing_id}`)}
-			class="block transition-transform hover:brightness-110">{@render cardImage(item)}</a>
+	{@const query = cardSearchParams(item)}
+	{#if query}
+		<a href={resolve(`/cards?${query}`)} class="block transition-transform hover:brightness-110"
+			>{@render cardImage(item)}</a>
 	{:else}
 		{@render cardImage(item)}
 	{/if}
@@ -111,16 +122,14 @@
 			{#if view === 'text'}
 				<div class="rounded-box border-base-300 bg-base-100 divide-base-300 divide-y border">
 					{#each g.items as item (item.id)}
-						{@const href = cardHref(item)}
+						{@const query = cardSearchParams(item)}
 						<div
 							class="hover:bg-base-300/70 even:bg-base-200/60 first:rounded-t-box last:rounded-b-box flex items-center gap-2 px-3 py-1 text-sm transition-colors">
 							<span class="w-5 shrink-0 text-right tabular-nums {qtyClass(item)}">
 								{item.desired_quantity}
 							</span>
-							{#if href}
-								<a
-									href={resolve(`cards/${item.printing_id}`)}
-									class="hover:text-primary flex-1 truncate"
+							{#if query}
+								<a href={resolve(`/cards?${query}`)} class="hover:text-primary flex-1 truncate"
 									>{getDisplayName(item) || 'Unknown card'}</a>
 							{:else}
 								<span class="flex-1 truncate">{getDisplayName(item) || 'Unknown card'}</span>
