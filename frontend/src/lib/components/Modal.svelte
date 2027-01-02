@@ -15,7 +15,7 @@
 
 {#if open}
 	<div class="modal modal-open">
-		<div class="modal-box max-h-2/3 w-full {boxClass}">
+		<div class="modal-box max-h-[calc(100dvh-4rem)] w-full {boxClass}">
 			{#if title}
 				<h3 class="font-bold text-lg mb-4">{title}</h3>
 			{/if}

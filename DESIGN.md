@@ -353,7 +353,7 @@ bar with a ghost square button that toggles the drawer.
 
 ### Modals
 `Modal` wraps DaisyUI `modal-box` (`base-100`, box radius) with a bold 18px
-title, a scrollable body up to two-thirds of the viewport, right-aligned
+title, a scrollable body up to `calc(100dvh - 4rem)`, right-aligned
 `modal-action` buttons, and a backdrop button that closes it.
 
 ## Do's and Don'ts
