@@ -214,6 +214,9 @@ describe('/+page.svelte', () => {
 		await expect.element(page.getByText('$450.00', { exact: true })).toBeVisible();
 		await expect.element(page.getByText('$55.00 left', { exact: true })).toBeVisible();
 		await expect.element(page.getByText('Sheoldred, the Apocalypse')).toBeVisible();
+		await expect
+			.element(page.getByRole('link', { name: /Sheoldred, the Apocalypse/ }))
+			.toHaveAttribute('href', '/cards?q=%21%22Sheoldred%2C+the+Apocalypse%22&card=usd-top-1');
 		await expect.element(page.getByText('$90.00', { exact: true })).toBeVisible();
 		await expect.element(page.getByText('×2')).toBeVisible();
 		await expect.element(page.getByText('Trade Binder, Unassigned')).toBeVisible();
@@ -224,6 +227,9 @@ describe('/+page.svelte', () => {
 		await expect.element(page.getByText('€42.00 left', { exact: true })).toBeVisible();
 		await expect.element(page.getByText('60% · €72.00 left')).toBeVisible();
 		await expect.element(page.getByText('Blitzschlag')).toBeVisible();
+		await expect
+			.element(page.getByRole('link', { name: /Blitzschlag/ }))
+			.toHaveAttribute('href', '/cards?q=%21%22Lightning+Bolt%22&card=eur-top-1');
 		await expect.element(page.getByText('€110.00', { exact: true })).toBeVisible();
 		await expect.element(page.getByText('Binder A, Binder B +1')).toBeVisible();
 	});

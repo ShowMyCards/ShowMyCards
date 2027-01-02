@@ -27,7 +27,7 @@ ShowMyCards/
 │   │   │   ├── +layout.svelte      # Root layout with navigation
 │   │   │   ├── +page.svelte        # Home/dashboard page
 │   │   │   ├── +error.svelte       # Error page
-│   │   │   ├── cards/              # Cards page (search all cards and the collection) + card detail
+│   │   │   ├── cards/              # Cards page (search all cards and the collection)
 │   │   │   ├── storage/            # Storage locations
 │   │   │   ├── inventory/          # Card inventory
 │   │   │   ├── lists/              # Card lists (wishlists, decks)

@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { getDisplayName, isFoilTreatment, SCRYFALL_LANGUAGES, type EnrichedDeckItem } from '#lib';
+	import {
+		cardSearchParams,
+		getDisplayName,
+		isFoilTreatment,
+		SCRYFALL_LANGUAGES,
+		type EnrichedDeckItem
+	} from '#lib';
 	import { Pin, Sparkles } from '@lucide/svelte';
 	import CardImage from './CardImage.svelte';
 	import ManaCost from './ManaCost.svelte';
@@ -57,20 +63,12 @@
 		return `Pinned to ${printing}; other printings don't count for this slot`;
 	}
 
-	function cardQuery(name: string): string {
-		// cardquery's quoted string reader does not support escaped quotes; fall back
-		// to unquoted words for the few card names containing `"`.
-		return name.includes('"') ? name.replaceAll('"', '') : `!"${name}"`;
-	}
-
-	function cardSearchParams(item: EnrichedDeckItem): string | undefined {
-		if (!item.printing_id || !item.name) return undefined;
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- one-off URL builder, not state
-		const params = new URLSearchParams();
-		if (item.owned === 0) params.set('source', 'catalog');
-		params.set('q', cardQuery(item.name));
-		params.set('card', item.printing_id);
-		return params.toString();
+	function itemSearchParams(item: EnrichedDeckItem): string | undefined {
+		return cardSearchParams({
+			printingId: item.printing_id,
+			name: item.name,
+			owned: item.owned > 0
+		});
 	}
 </script>
 
@@ -91,7 +89,7 @@
 {/snippet}
 
 {#snippet visualCard(item: EnrichedDeckItem)}
-	{@const query = cardSearchParams(item)}
+	{@const query = itemSearchParams(item)}
 	{#if query}
 		<a href={resolve(`/cards?${query}`)} class="block transition-transform hover:brightness-110"
 			>{@render cardImage(item)}</a>
@@ -122,7 +120,7 @@
 			{#if view === 'text'}
 				<div class="rounded-box border-base-300 bg-base-100 divide-base-300 divide-y border">
 					{#each g.items as item (item.id)}
-						{@const query = cardSearchParams(item)}
+						{@const query = itemSearchParams(item)}
 						<div
 							class="hover:bg-base-300/70 even:bg-base-200/60 first:rounded-t-box last:rounded-b-box flex items-center gap-2 px-3 py-1 text-sm transition-colors">
 							<span class="w-5 shrink-0 text-right tabular-nums {qtyClass(item)}">
