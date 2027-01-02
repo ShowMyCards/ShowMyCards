@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/ShowMyCards/ShowMyCards/compare/v0.5.1...v0.6.0) (2027-01-02)
+
+
+### Features
+
+* **backend:** local Scryfall-syntax collection search ([#261](https://github.com/ShowMyCards/ShowMyCards/issues/261)) ([#276](https://github.com/ShowMyCards/ShowMyCards/issues/276)) ([2753f23](https://github.com/ShowMyCards/ShowMyCards/commit/2753f235a1c923cdb545f06aa7432881e47eb68a))
+* **backend:** stack-merging inventory write helpers ([#262](https://github.com/ShowMyCards/ShowMyCards/issues/262)) ([#278](https://github.com/ShowMyCards/ShowMyCards/issues/278)) ([9f0f4aa](https://github.com/ShowMyCards/ShowMyCards/commit/9f0f4aab029923755ce4fd72aad54e8ddaf0c986))
+* **cards:** unified cards page replacing search and inventory browsing ([#280](https://github.com/ShowMyCards/ShowMyCards/issues/280)) ([9f2f00c](https://github.com/ShowMyCards/ShowMyCards/commit/9f2f00cde894e68444cf26b0bae17e501c15593f))
+
+
+### Bug Fixes
+
+* prevent multi-select action bar buttons from overflowing ([#282](https://github.com/ShowMyCards/ShowMyCards/issues/282)) ([998aa71](https://github.com/ShowMyCards/ShowMyCards/commit/998aa71046dc88676c529de691ca318ab61cd7f3))
+* raise modal max-height so Add to deck actions fit without scrolling ([#283](https://github.com/ShowMyCards/ShowMyCards/issues/283)) ([6312be1](https://github.com/ShowMyCards/ShowMyCards/commit/6312be1d8060af47b4506239bd3cd89527c13e11))
+
 ## [0.5.1](https://github.com/ShowMyCards/ShowMyCards/compare/v0.5.0...v0.5.1) (2026-12-23)
 
 
