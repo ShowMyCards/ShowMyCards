@@ -149,7 +149,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <Modal {open} {onClose} title="Add to deck" boxClass="max-w-md">
-	<form onsubmit={submit} class="space-y-5">
+	<form onsubmit={submit} class="space-y-4">
 		<!-- What is being added -->
 		{#if single}
 			<div class="flex items-center gap-3 rounded-box bg-base-200 p-2">
